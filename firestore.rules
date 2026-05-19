@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isPatient(patientId) {
+      return isSignedIn() && request.auth.uid == patientId;
+    }
+
+    function isDoctorAvailable(doctorId) {
+      let doctor = get(/databases/$(database)/documents/doctors/$(doctorId));
+      return doctor != null && doctor.data.is_available == true;
+    }
+
+    // Appointments collection
+    match /appointments/{appointmentId} {
+      // Patients can read their own appointments
+      allow read: if isSignedIn() && isPatient(resource.data.patient_id);
+      
+      // Backend (service account) and authorized clients can create appointments
+      allow create: if (request.auth.token.admin == true || request.resource.data.patient_id != null)
+                   && request.resource.data.severity in ['Low', 'Medium', 'High']
+                   && request.resource.data.status in ['pending', 'confirmed', 'cancelled'];
+      
+      // Patients can update status if it's their appointment (for email confirmation)
+      // Backend can update any appointment status
+      allow update: if (request.auth.token.admin == true || isPatient(resource.data.patient_id))
+                   && request.resource.data.status in ['pending', 'confirmed', 'cancelled'];
+      
+      allow delete: if request.auth.token.admin == true;
+    }
+
+    // Patients collection
+    match /patients/{patientId} {
+      // Patients can read and write their own profile
+      allow read, write: if isSignedIn() && isPatient(patientId);
+      // Backend (admin) can manage any patient record
+      allow read, write: if request.auth.token.admin == true;
+    }
+
+    // Doctors collection (public read, admin write)
+    match /doctors/{doctorId} {
+      // Anyone can read available doctors
+      allow read: if true;
+      // Only backend (admin) can write/update doctor availability
+      allow write: if request.auth.token.admin == true;
+    }
+  }
+}

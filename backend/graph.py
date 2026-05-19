@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+from langgraph.graph import END, StateGraph
+
+from agents import decision_engine, intake_agent, memory_agent, scheduling_agent, triage_agent
+from state import AppointmentState, build_state
+
+
+def _build_graph():
+    """Build and compile the LangGraph state machine."""
+    workflow = StateGraph(AppointmentState)
+    workflow.add_node("intake", intake_agent)
+    workflow.add_node("triage", triage_agent)
+    workflow.add_node("memory", memory_agent)
+    workflow.add_node("scheduling", scheduling_agent)
+    workflow.add_node("decision", decision_engine)
+
+    workflow.set_entry_point("intake")
+    workflow.add_edge("intake", "triage")
+    workflow.add_edge("triage", "memory")
+
+    def route_after_memory(state: AppointmentState) -> str:
+        """Route based on severity and error state after memory lookup."""
+        if state.get("error"):
+            return END
+        if state.get("severity") == "urgent":
+            return "decision"
+        return "scheduling"
+
+    workflow.add_conditional_edges(
+        "memory",
+        route_after_memory,
+        {
+            "decision": "decision",
+            "scheduling": "scheduling",
+            END: END,
+        },
+    )
+    workflow.add_edge("scheduling", "decision")
+    workflow.add_edge("decision", END)
+
+    return workflow.compile()
+
+
+graph = _build_graph()
+
+
+async def run_graph(payload: dict) -> dict:
+    """Run the compiled graph and return the final state as a plain dict."""
+    state = build_state(payload)
+    try:
+        final_state = await graph.ainvoke(state)
+        return dict(final_state)
+    except Exception as exc:
+        state["error"] = str(exc)
+        state["confirmed"] = False
+        state[
+            "response"
+        ] = "We ran into an unexpected error while processing your request."
+        return dict(state)

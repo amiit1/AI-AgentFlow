@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>City Clinic - Appointment Chat</title>
+  <style>
+    :root {
+      --ink: #1b2a41;
+      --muted: #5b6b82;
+      --accent: #2a5d9f;
+      --accent-soft: #dfeaf7;
+      --card: #ffffff;
+      --bg: #f3f7fd;
+      --shadow: 0 24px 50px rgba(27, 42, 65, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Trebuchet MS", "Lucida Sans Unicode", "Lucida Grande", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 15% 10%, rgba(42, 93, 159, 0.12), transparent 45%),
+        radial-gradient(circle at 90% 20%, rgba(86, 156, 214, 0.18), transparent 40%),
+        linear-gradient(180deg, #f9fbff 0%, #ecf2fb 100%);
+    }
+
+    .page {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 32px 20px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .hero {
+      background: rgba(255, 255, 255, 0.9);
+      border-radius: 20px;
+      padding: 28px 32px;
+      box-shadow: var(--shadow);
+      animation: float-in 0.6s ease-out;
+    }
+
+    .hero h1 {
+      margin: 0 0 6px;
+      font-family: "Palatino Linotype", "Book Antiqua", Palatino, serif;
+      font-size: clamp(26px, 3vw, 34px);
+      letter-spacing: 0.3px;
+    }
+
+    .hero p {
+      margin: 0;
+      color: var(--muted);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.2fr);
+      gap: 20px;
+    }
+
+    .panel {
+      background: var(--card);
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: var(--shadow);
+      animation: float-in 0.7s ease-out;
+    }
+
+    .panel h2 {
+      margin-top: 0;
+      font-size: 20px;
+      font-family: "Palatino Linotype", "Book Antiqua", Palatino, serif;
+    }
+
+    .form-grid {
+      display: grid;
+      gap: 14px;
+    }
+
+    label {
+      font-size: 13px;
+      color: var(--muted);
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    input,
+    textarea {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid #d8e2f0;
+      font-size: 15px;
+      font-family: inherit;
+      background: #f9fbff;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    input:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(42, 93, 159, 0.16);
+      background: #ffffff;
+    }
+
+    textarea {
+      min-height: 110px;
+      resize: vertical;
+    }
+
+    button {
+      border: none;
+      background: var(--accent);
+      color: #ffffff;
+      padding: 12px 18px;
+      font-size: 15px;
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 12px 18px rgba(42, 93, 159, 0.22);
+    }
+
+    .meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 10px;
+    }
+
+    .chat-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .chat-header span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .chat-log {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 420px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .bubble {
+      padding: 12px 14px;
+      border-radius: 16px;
+      max-width: 80%;
+      line-height: 1.4;
+      animation: bubble-in 0.35s ease-out;
+      background: #f1f5fb;
+      color: var(--ink);
+    }
+
+    .bubble.user {
+      align-self: flex-end;
+      background: var(--accent-soft);
+      border-top-right-radius: 4px;
+    }
+
+    .bubble.assistant {
+      align-self: flex-start;
+      border-top-left-radius: 4px;
+    }
+
+    .bubble.error {
+      align-self: flex-start;
+      background: #ffe7e7;
+      color: #802828;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 14px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid rgba(42, 93, 159, 0.2);
+      border-top-color: var(--accent);
+      animation: spin 0.8s linear infinite;
+      display: none;
+    }
+
+    .spinner.active {
+      display: inline-block;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @keyframes bubble-in {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes float-in {
+      from {
+        opacity: 0;
+        transform: translateY(12px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @media (max-width: 900px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <h1>City Clinic Appointment Assistant</h1>
+      <p>Share your details and symptoms. We will secure the next available appointment.</p>
+    </header>
+
+    <main class="layout">
+      <section class="panel">
+        <h2>Patient Details</h2>
+        <form id="intake-form" class="form-grid">
+          <div>
+            <label for="name">Full name</label>
+            <input id="name" name="name" type="text" placeholder="Anita Sharma" required />
+          </div>
+          <div>
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" placeholder="anita@email.com" required />
+          </div>
+          <div>
+            <label for="phone">Phone</label>
+            <input id="phone" name="phone" type="tel" placeholder="9800000000" />
+          </div>
+          <div>
+            <label for="patient-id">Patient ID (optional)</label>
+            <input id="patient-id" name="patientId" type="text" placeholder="PAT-1001" />
+          </div>
+          <div>
+            <label for="symptoms">Symptoms</label>
+            <textarea id="symptoms" name="symptoms" placeholder="Describe your symptoms and how long they have lasted." required></textarea>
+          </div>
+          <button type="submit">Send to Clinic</button>
+        </form>
+        <p class="meta">Your information is used only for appointment booking.</p>
+      </section>
+
+      <section class="panel">
+        <div class="chat-header">
+          <h2>Chat Updates</h2>
+          <span>Live appointment status</span>
+        </div>
+        <div id="chat-log" class="chat-log">
+          <div class="bubble assistant">Hello! Fill in the form and we will confirm your booking details here.</div>
+        </div>
+        <div class="status-row">
+          <div id="spinner" class="spinner" aria-hidden="true"></div>
+          <div id="status-text">Ready to send your request.</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const form = document.getElementById("intake-form");
+    const chatLog = document.getElementById("chat-log");
+    const spinner = document.getElementById("spinner");
+    const statusText = document.getElementById("status-text");
+    const messageLog = [];
+    const sessionId = (crypto && crypto.randomUUID) ? crypto.randomUUID() : `session-${Date.now()}`;
+
+    function addBubble(text, role) {
+      const bubble = document.createElement("div");
+      bubble.className = `bubble ${role}`;
+      bubble.textContent = text;
+      chatLog.appendChild(bubble);
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    function setLoading(isLoading) {
+      spinner.classList.toggle("active", isLoading);
+      statusText.textContent = isLoading
+        ? "Submitting your request..."
+        : "Ready to send your request.";
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const name = document.getElementById("name").value.trim();
+      const email = document.getElementById("email").value.trim();
+      const phone = document.getElementById("phone").value.trim();
+      const patientId = document.getElementById("patient-id").value.trim();
+      const symptoms = document.getElementById("symptoms").value.trim();
+
+      const messageParts = [
+        `Hi, I'm ${name}.`,
+        email ? `My email is ${email}.` : "",
+        phone ? `My phone number is ${phone}.` : "",
+        `Symptoms: ${symptoms}.`
+      ].filter(Boolean);
+
+      const message = messageParts.join(" ");
+      addBubble(message, "user");
+      messageLog.push(message);
+
+      setLoading(true);
+
+      try {
+        const response = await fetch("http://localhost:8000/chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            session_id: sessionId,
+            patient_id: patientId || null,
+            message: message,
+            message_log: messageLog.slice(0, -1)
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error(`Request failed with status ${response.status}`);
+        }
+
+        const data = await response.json();
+        const reply = data.response || "We received your request.";
+        addBubble(reply, "assistant");
+        messageLog.push(reply);
+      } catch (error) {
+        addBubble("We could not reach the clinic service. Please try again in a moment.", "error");
+      } finally {
+        setLoading(false);
+      }
+    });
+  </script>
+</body>
+</html>

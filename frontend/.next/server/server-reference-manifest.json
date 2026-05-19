@@ -1,0 +1,21 @@
+{
+  "node": {
+    "405fd0af382f04fda835f544ca8bfbae6399d16d1c": {
+      "workers": {
+        "app/page": {
+          "moduleId": "[project]/.next-internal/server/app/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/lib/api-client.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false,
+          "exportedName": "sendChatMessage",
+          "filename": "src/lib/api-client.ts"
+        }
+      },
+      "layer": {
+        "app/page": "action-browser"
+      },
+      "filename": "src/lib/api-client.ts",
+      "exportedName": "sendChatMessage"
+    }
+  },
+  "edge": {},
+  "encryptionKey": "XcDJsInFgtefD2p/gUaRX9DIC2HfYW3Rmeul/qRYWYs="
+}
