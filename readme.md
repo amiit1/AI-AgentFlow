@@ -9,6 +9,7 @@ This file documents how the app works end-to-end, how LangGraph and n8n fit into
 - n8n: Optional webhook gateway that can accept external intake and forward it to the backend.
 
 Primary flows:
+
 - Frontend -> FastAPI /chat -> LangGraph workflow -> Firestore + email
 - n8n -> FastAPI /webhook -> LangGraph workflow -> Firestore + email
 
@@ -37,6 +38,7 @@ LangGraph is wired as a state machine with the following nodes:
 - intake -> triage -> memory -> (scheduling or decision) -> decision -> END
 
 Routing details:
+
 - If any node sets state.error, the graph ends early.
 - If severity == "urgent", the graph skips scheduling and returns an emergency response.
 - Otherwise, it schedules a slot and then finalizes the booking decision.
@@ -87,6 +89,7 @@ then sends the actual email using that queued document.
 ## 9) Configuration and environment variables
 
 Backend reads from .env (loaded at startup):
+
 - GOOGLE_API_KEY (required) - Gemini API key for intake/triage
 - N8N_WEBHOOK_SECRET (required) - webhook shared secret
 - FIREBASE_CREDENTIALS_FILE (required) - path to service account JSON
@@ -95,31 +98,37 @@ Backend reads from .env (loaded at startup):
 - DEFAULT_DOCTOR_NAME (optional, default: Dr. Anika Rao)
 
 Frontend uses:
+
 - NEXT_PUBLIC_BACKEND_URL (optional, default: http://localhost:8000)
 
 ## 10) How to run
 
 Backend:
+
 1. cd backend
 2. pip install -r requirements.txt
 3. uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
 Frontend:
+
 1. cd frontend
 2. npm install
 3. npm run dev
 
 Convenience:
+
 - run-all.ps1 starts both backend and frontend in separate terminals.
 
 ## 11) Key files and directories
 
 Root:
+
 - run-all.ps1 - starts both services
 - firestore.rules - Firestore security rules
 - firebase_credentials.json - service account JSON (local only, do not commit)
 
 Backend:
+
 - backend/main.py - FastAPI entrypoint with /chat and /webhook
 - backend/graph.py - LangGraph workflow wiring
 - backend/state.py - shared graph state schema
@@ -128,6 +137,7 @@ Backend:
 - backend/n8n_workflow.json - n8n webhook flow
 
 Frontend:
+
 - frontend/src/app/page.tsx - main page layout
 - frontend/src/components/chat/AiChat.tsx - chat UI and API calls
 - frontend/src/components/dashboard/AppointmentsDashboard.tsx - Firestore-backed dashboard
