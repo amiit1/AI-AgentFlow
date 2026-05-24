@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 """
-Firestore collections used by this service:
-- patients/{patient_id}
+MongoDB collections used by this service:
+- patients
   fields: user_id, name, email, phone, history (list of maps)
-- appointments/{appointment_id}
+- appointments
   fields: session_id, patient_id, user_id, patient_name, patient_email, patient_phone,
           symptoms, severity, slot_start, slot_end, slot_start_ts, slot_end_ts,
           doctor_name, confirmed, created_at, status, error
@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from services.firebase import get_firestore_client
+from services.mongo import get_database, now_utc, oid, serialize_doc
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -27,7 +27,7 @@ def _ensure_aware(value: datetime) -> datetime:
 
 
 def _parse_iso_to_utc(value: str | None) -> datetime | None:
-    """Parse an ISO timestamp into UTC for Firestore storage."""
+    """Parse an ISO timestamp into UTC for MongoDB storage."""
     if not value:
         return None
     parsed = datetime.fromisoformat(value)
@@ -53,29 +53,35 @@ def get_patient_history(patient_id: str) -> str:
     a formatted history string. Return "No prior records found." if empty.
     """
     try:
-        db = get_firestore_client()
-        doc = db.collection("patients").document(patient_id).get()
+        db = get_database()
+        filters: list[dict[str, Any]] = [{"user_id": patient_id}]
+        if len(patient_id) == 24:
+            try:
+                filters.append({"_id": oid(patient_id)})
+            except ValueError:
+                pass
+        doc = db.patients.find_one({"$or": filters})
 
-        if not doc.exists:
+        if not doc:
             return "No prior records found."
 
-        data = doc.to_dict() or {}
+        data = doc or {}
         history = data.get("history") or []
         if not history:
             return "No prior records found."
 
         return _format_history_entry(history[-1])
     except Exception as exc:
-        print(f"Skipping patient history due to Firestore error: {exc}")
+        print(f"Skipping patient history due to MongoDB error: {exc}")
         return "No prior records found."
 
 
 def write_appointment(state: dict) -> str:
     """
     Write an appointment document and upsert the patient record.
-    Returns the Firestore document ID.
+    Returns the MongoDB document ID.
     """
-    db = get_firestore_client()
+    db = get_database()
 
     session_id = str(state.get("session_id", "")).strip()
     patient_name = (state.get("patient_name") or "").strip()
@@ -107,6 +113,7 @@ def write_appointment(state: dict) -> str:
         "slot_end": slot_end,
         "slot_start_ts": slot_start_ts,
         "slot_end_ts": slot_end_ts,
+        "doctor_id": state.get("requested_doctor_id") or state.get("selected_doctor_id"),
         "doctor_name": state.get("doctor_name"),
         "confirmed": bool(state.get("confirmed", False)),
         "created_at": datetime.now(timezone.utc),
@@ -115,26 +122,30 @@ def write_appointment(state: dict) -> str:
     }
 
     try:
-        appointment_ref = db.collection("appointments").document()
-        appointment_ref.set(appointment_data)
+        result = db.appointments.insert_one(appointment_data)
 
         patient_id = state.get("patient_id")
-        if patient_id:
+        user_id = state.get("user_id")
+        if patient_id or user_id:
             patient_data = {
-                "user_id": state.get("user_id"),
+                "user_id": user_id,
                 "name": patient_name,
                 "email": patient_email,
                 "phone": state.get("patient_phone"),
-                "updated_at": datetime.now(timezone.utc),
+                "updated_at": now_utc(),
             }
-            db.collection("patients").document(str(patient_id)).set(
-                patient_data, merge=True
+            db.patients.update_one(
+                {"user_id": str(user_id or patient_id)},
+                {
+                    "$set": patient_data,
+                    "$setOnInsert": {"created_at": now_utc(), "history": []},
+                },
+                upsert=True,
             )
 
-        return appointment_ref.id
+        return str(result.inserted_id)
     except Exception as exc:
-        print(f"Skipping writing appointment due to Firestore error: {exc}")
-        return "dummy_appointment_id"
+        raise RuntimeError(f"Failed to write appointment: {exc}") from exc
 
 
 def update_appointment_status(appointment_id: str, confirmed: bool, error: str | None = None) -> None:
@@ -142,18 +153,17 @@ def update_appointment_status(appointment_id: str, confirmed: bool, error: str |
     if not appointment_id:
         return
 
-    db = get_firestore_client()
+    db = get_database()
     updates = {
         "confirmed": bool(confirmed),
         "status": "confirmed" if confirmed else "error",
         "error": error,
-        "updated_at": datetime.now(timezone.utc),
+        "updated_at": now_utc(),
     }
-    db.collection("appointments").document(appointment_id).update(updates)
+    db.appointments.update_one({"_id": oid(appointment_id)}, {"$set": updates})
 
 
 def get_all_appointments() -> list[dict]:
     """Return all appointment documents as a list of dicts."""
-    db = get_firestore_client()
-    docs = db.collection("appointments").stream()
-    return [doc.to_dict() for doc in docs]
+    db = get_database()
+    return [serialize_doc(doc) or {} for doc in db.appointments.find()]

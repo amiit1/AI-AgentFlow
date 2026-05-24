@@ -1,101 +1,111 @@
 "use client";
 
 import React, { useState } from "react";
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { Stethoscope } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 
 export function AuthForm() {
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
   const { toast } = useToast();
+  const { signIn, signUp } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    setLoading(true);
 
     try {
       if (isLogin) {
-        await signInWithEmailAndPassword(auth, email, password);
-        toast({ title: "Welcome back!", description: "Successfully logged in." });
+        await signIn(email, password);
+        toast({
+          title: "Welcome back!",
+          description: "You have successfully signed in.",
+        });
       } else {
-        await createUserWithEmailAndPassword(auth, email, password);
-        toast({ title: "Account created", description: "Welcome to MediFlow AI." });
+        await signUp(email, password);
+        toast({
+          title: "Account created!",
+          description: "You can now start booking appointments.",
+        });
       }
     } catch (error: any) {
       toast({
         variant: "destructive",
         title: "Authentication Error",
-        description: error.message || "Something went wrong.",
+        description: error.message || "Failed to authenticate. Please check your credentials.",
       });
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
   return (
-    <div className="flex items-center justify-center min-h-[80vh] p-4">
-      <Card className="w-full max-w-md shadow-xl border-none">
-        <CardHeader className="space-y-1 text-center">
-          <div className="flex justify-center mb-4">
-            <div className="p-3 bg-primary/10 rounded-full">
-              <Stethoscope className="w-8 h-8 text-primary" />
+    <div className="min-h-screen bg-app px-4 py-8 flex items-center justify-center">
+      <Card className="w-full max-w-md shadow-xl border-border/70 bg-card/90 backdrop-blur">
+        <CardHeader className="space-y-2 text-center pb-5">
+          <div className="flex justify-center">
+            <div className="brand-mark">
+              <Image src="/mediflow_bgrm.png" alt="MediFlow AI" width={108} height={108} priority />
             </div>
           </div>
           <CardTitle className="text-2xl font-bold tracking-tight">
-            {isLogin ? "Welcome back" : "Create an account"}
+            {isLogin ? "Sign In" : "Create Account"}
           </CardTitle>
           <CardDescription>
-            {isLogin
-              ? "Enter your credentials to access your dashboard"
-              : "Register to start managing your medical appointments"}
+            {isLogin 
+              ? "Enter your credentials to access your dashboard" 
+              : "Register for a new account to manage your health"}
           </CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="m@example.com"
+              <Input 
+                id="email" 
+                type="email" 
+                placeholder="name@example.com" 
+                required 
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                required
-                className="h-11"
+                disabled={loading}
               />
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
+              <Input 
+                id="password" 
+                type="password" 
+                required 
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                required
-                className="h-11"
+                disabled={loading}
               />
             </div>
           </CardContent>
           <CardFooter className="flex flex-col space-y-4">
-            <Button className="w-full h-11 font-semibold" disabled={isLoading}>
-              {isLoading ? "Processing..." : isLogin ? "Sign In" : "Sign Up"}
+            <Button className="w-full h-11" type="submit" disabled={loading}>
+              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isLogin ? "Sign In" : "Register"}
             </Button>
-            <div className="text-sm text-center text-muted-foreground">
-              {isLogin ? "Don't have an account?" : "Already have an account?"}{" "}
+            <div className="text-center text-sm">
               <button
                 type="button"
                 className="text-primary hover:underline font-medium"
                 onClick={() => setIsLogin(!isLogin)}
+                disabled={loading}
               >
-                {isLogin ? "Register" : "Log in"}
+                {isLogin 
+                  ? "Don't have an account? Sign up" 
+                  : "Already have an account? Sign in"}
               </button>
             </div>
           </CardFooter>

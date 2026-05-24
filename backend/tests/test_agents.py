@@ -67,6 +67,34 @@ async def test_intake_agent_malformed_json(mock_llm_class, mock_get_settings):
 
 
 @pytest.mark.asyncio
+@patch("agents.intake.get_settings")
+@patch("agents.intake.ChatGoogleGenerativeAI")
+async def test_intake_agent_keeps_booking_context(mock_llm_class, mock_get_settings):
+    """Intake agent preserves booking intent when the user is answering a booking prompt."""
+    mock_get_settings.return_value = DummySettings()
+    mock_llm = MagicMock()
+    mock_llm.ainvoke = AsyncMock(
+        return_value=DummyResponse(
+            '{"name": "Diwas Shrestha", "email": null, "phone": null, '
+            '"symptoms": [], "intent": "general"}'
+        )
+    )
+    mock_llm_class.return_value = mock_llm
+
+    state = {
+        "message_log": [
+            "Hello",
+            "What is your full name for the appointment record?",
+            "Diwas Shrestha",
+        ]
+    }
+    result = await intake_agent(state)
+
+    assert result["patient_name"] == "Diwas Shrestha"
+    assert result["intent"] == "booking"
+
+
+@pytest.mark.asyncio
 @patch("agents.triage.get_settings")
 @patch("agents.triage.ChatGoogleGenerativeAI")
 async def test_triage_agent_happy_path(mock_llm_class, mock_get_settings):

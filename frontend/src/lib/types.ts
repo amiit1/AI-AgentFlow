@@ -1,7 +1,5 @@
-import { Timestamp } from "firebase/firestore";
-
-export type Severity = "Low" | "Medium" | "High";
-export type AppointmentStatus = "confirmed" | "pending" | "cancelled";
+export type Severity = "low" | "medium" | "urgent";
+export type AppointmentStatus = "pending" | "confirmed" | "cancelled" | "calendar_conflict" | "error";
 
 export interface Doctor {
   id: string;
@@ -10,6 +8,14 @@ export interface Doctor {
   experience_years: number;
   rating: number;
   bio: string;
+  languages?: string[];
+  clinic_days?: string[];
+  start_hour?: number;
+  end_hour?: number;
+  slot_minutes?: number;
+  consultation_fee?: number;
+  education?: string;
+  avatar_seed?: string;
   is_available: boolean;
 }
 
@@ -21,14 +27,14 @@ export interface Appointment {
   patient_phone?: string;
   symptoms: string | string[];
   severity: Severity;
-  slot_start: Timestamp;
-  slot_end?: Timestamp;
+  slot_start: string;
+  slot_end?: string;
   status: AppointmentStatus;
   doctor_id?: string;
   doctor_name?: string;
-  created_at: Timestamp;
-  updated_at?: Timestamp;
-  confirmed_at?: Timestamp;
+  created_at: string;
+  updated_at?: string;
+  confirmed_at?: string;
   session_id?: string;
 }
 
@@ -36,5 +42,5 @@ export interface Patient {
   id: string;
   email: string;
   full_name: string;
-  created_at: Timestamp;
+  created_at: string;
 }

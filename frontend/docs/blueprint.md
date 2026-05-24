@@ -2,11 +2,11 @@
 
 ## Core Features:
 
-- Secure User Authentication: Responsive Login/Registration component utilizing Firebase `createUserWithEmailAndPassword` and `signInWithEmailAndPassword`, and retrieving the JWT using `user.getIdToken()`.
-- Global Authentication State Management: An `AuthContext` stores the Firebase ID token and `uid`, making the `Bearer` token reactively available for all protected API requests.
-- LangGraph AI Chat Interface: A scrollable chat window where user input and AI responses are displayed. It generates a persistent `uuidv4` as `session_id`, maintains a `message_log` for conversational context (used by the AI tool), and `POST`s messages to the LangGraph backend API with Firebase ID token for security, displaying a loading skeleton during server latency.
-- Firestore Appointments Dashboard: Displays a clean, sortable table of patient appointments fetched from a Firestore collection, including formatted `slot_start`, `patient_name`, `symptoms`, `severity` (with color-coded badges), and `status`.
-- Firestore Security Rule Validation Tool: Captures and displays Firebase's 'Missing or insufficient permissions' error as a localized UI alert, crucial for validating that Firestore Security Rules correctly isolate data by `patient_id`.
+- Secure User Authentication: Responsive Login/Registration component using backend-managed email/password auth and bearer tokens.
+- Global Authentication State Management: An `AuthContext` stores the backend access token and authenticated user, making the `Bearer` token reactively available for protected API requests.
+- LangGraph AI Chat Interface: A scrollable chat window where user input and AI responses are displayed. It generates a persistent `uuidv4` as `session_id`, maintains a `message_log` for conversational context, and `POST`s messages to the LangGraph backend API with the backend bearer token.
+- Appointments Dashboard: Displays a clean, sortable table of patient appointments fetched through FastAPI from MongoDB, including formatted `slot_start`, `patient_name`, `symptoms`, `severity` (with color-coded badges), and `status`.
+- Backend Authorization: Protected FastAPI routes scope patient profile and appointment access to the authenticated user.
 - Dashboard Manual Data Refresh: A dedicated button allows users to manually re-fetch appointment data without requiring a full page reload, ensuring up-to-date information.
 
 ## Style Guidelines:

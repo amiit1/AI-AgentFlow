@@ -1,0 +1,71 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: mediflow-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data2:/data/db
+    restart: always
+    networks:
+      - mediflow-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: mediflow-backend
+    ports:
+      - "8000:8000"
+    environment:
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:?GOOGLE_API_KEY is required}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
+      MONGODB_DB: ${MONGODB_DB:-mediflow}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-MediFlow}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      CLINIC_TIMEZONE: ${CLINIC_TIMEZONE:-Asia/Kathmandu}
+      CLINIC_OPEN_HOUR: ${CLINIC_OPEN_HOUR:-9}
+      CLINIC_CLOSE_HOUR: ${CLINIC_CLOSE_HOUR:-17}
+      CLINIC_SLOT_MINUTES: ${CLINIC_SLOT_MINUTES:-30}
+      DEFAULT_DOCTOR_NAME: ${DEFAULT_DOCTOR_NAME:-Dr. Anika Rao}
+      AUTO_SEED_DOCTORS: ${AUTO_SEED_DOCTORS:-true}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+    volumes:
+      - ./backend/data/chroma_db:/app/data/chroma_db
+    depends_on:
+      - mongo
+    restart: always
+    networks:
+      - mediflow-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_BACKEND_URL=${DOCKER_PUBLIC_BACKEND_URL:-http://localhost:8000}
+    container_name: mediflow-frontend
+    ports:
+      - "9002:9002"
+    environment:
+      NEXT_PUBLIC_BACKEND_URL: ${DOCKER_PUBLIC_BACKEND_URL:-http://localhost:8000}
+    depends_on:
+      - backend
+    restart: always
+    networks:
+      - mediflow-network
+
+networks:
+  mediflow-network:
+    driver: bridge
+
+volumes:
+  mongo-data2:

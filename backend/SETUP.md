@@ -1,66 +1,58 @@
-# Setup
+# Backend Setup
 
-## 1) Create a Firebase project
+## Environment
 
-- Create or select a Firebase project in the Firebase Console.
-- Enable Firestore in Native mode.
-- Enable Firebase Authentication (Email/Password is enough for testing).
+Required variables:
 
-## 2) Create a service account key
+- `GOOGLE_API_KEY`
+- `MONGODB_URI`
+- `MONGODB_DB`
+- `JWT_SECRET`
 
-- In Firebase Console, go to Project Settings -> Service Accounts.
-- Generate a new private key and download the JSON file.
-- Save it as `firebase_credentials.json` in the project root.
+Optional variables:
 
-## 3) Configure environment variables
+- `SMTP_HOST`
+- `SMTP_PORT`
+- `SMTP_USERNAME`
+- `SMTP_PASSWORD`
+- `SMTP_FROM_EMAIL`
+- `SMTP_FROM_NAME`
+- `SMTP_USE_TLS`
+- `N8N_WEBHOOK_SECRET`
+- `CLINIC_TIMEZONE`
+- `CLINIC_OPEN_HOUR`
+- `CLINIC_CLOSE_HOUR`
+- `CLINIC_SLOT_MINUTES`
+- `DEFAULT_DOCTOR_NAME`
 
-- Update `.env` with your Firebase project ID and credentials file path.
-- Ensure `GOOGLE_API_KEY` and `N8N_WEBHOOK_SECRET` are set.
+## Local MongoDB
 
-## 4) Deploy Firestore security rules
+Use the root `docker-compose.yml` to start MongoDB with the backend and frontend.
 
-This project includes [firestore.rules](firestore.rules). Deploy with Firebase CLI:
+## Seed Doctors
 
-```bash
-firebase login
-firebase use --add
-firebase deploy --only firestore:rules
-```
-
-## 5) Email notifications via Firebase
-
-Install the "Trigger Email" extension in Firebase:
-
-- Extensions -> Trigger Email
-- Set the collection name to `mail` (or match `FIREBASE_MAIL_COLLECTION`).
-- Configure the sender address and SMTP provider.
-
-The backend queues email documents into the `mail` collection.
-
-## 6) Admin access (custom claims)
-
-To grant admin access across all records, set a custom claim on the user:
+Run from the backend directory after MongoDB is available:
 
 ```bash
-python - <<'PY'
-import firebase_admin
-from firebase_admin import auth, credentials
-
-cred = credentials.Certificate("firebase_credentials.json")
-firebase_admin.initialize_app(cred)
-
-uid = "REPLACE_WITH_ADMIN_UID"
-auth.set_custom_user_claims(uid, {"admin": True})
-print("Admin claim set")
-PY
+python scripts/populate_doctors.py
 ```
 
-## 7) Run the app
+## Seed Calendar
+
+The app uses a free internal MongoDB-backed clinic calendar. Seed default clinic hours with:
 
 ```bash
-pip install -r requirements.txt
-uvicorn main:app --reload
+python scripts/seed_calendar.py
 ```
 
-For authenticated requests, pass a Firebase ID token in the `Authorization` header:
-`Authorization: Bearer <ID_TOKEN>`
+## Authentication
+
+Authenticated requests use the backend bearer token:
+
+```text
+Authorization: Bearer <ACCESS_TOKEN>
+```
+
+## Email
+
+Confirmation emails are sent through SMTP. Each confirmation email includes an `appointment.ics` attachment so patients can add the booking to their own calendar.

@@ -1,153 +1,118 @@
-# MediFlow AI - Architecture and Flow Notes
+# MediFlow AI
 
-This file documents how the app works end-to-end, how LangGraph and n8n fit into the flow, and where key files live. It is intended as a practical onboarding guide for developers.
+MediFlow AI is a modern healthcare solution designed to streamline patient intake, triage, and scheduling using AI. It features a conversational interface powered by LangGraph and Gemini, a real-time dashboard for managing appointments, MongoDB persistence, and backend-owned authentication.
 
-## 1) High-level architecture
+## Architecture
 
-- Frontend: Next.js app (port 9002) with a chat UI, onboarding, and appointments dashboard.
-- Backend: FastAPI app (port 8000) that hosts LangGraph and integrates with Firebase (Firestore + Admin SDK).
-- n8n: Optional webhook gateway that can accept external intake and forward it to the backend.
+- **Frontend**: Next.js (TypeScript) with Tailwind CSS and Radix UI components.
+- **Backend**: FastAPI (Python) hosting the LangGraph workflow.
+- **AI/LLM**: Google Gemini (via LangChain) for natural language understanding and decision making.
+- **Database/Auth**: MongoDB with FastAPI-managed bearer-token authentication.
+- **Automation**: n8n for external workflow orchestration.
 
-Primary flows:
+## Getting Started
 
-- Frontend -> FastAPI /chat -> LangGraph workflow -> Firestore + email
-- n8n -> FastAPI /webhook -> LangGraph workflow -> Firestore + email
+### Prerequisites
 
-## 2) End-to-end flow (frontend path)
+- Node.js (v18+)
+- Python (3.10+)
+- MongoDB or Docker
+- Google Gemini API Key
 
-1. User opens the UI and completes onboarding.
-2. The chat UI sends a message to the backend via POST /chat.
-3. The backend builds a state payload and runs the LangGraph workflow.
-4. The workflow extracts patient info, triages severity, checks history, proposes a slot, and makes a booking decision.
-5. If a booking is created, Firestore is updated and an email is queued via the Firebase Trigger Email extension.
-6. The dashboard fetches appointment records from Firestore and shows status updates.
+### Backend Setup
 
-## 3) End-to-end flow (n8n path)
+1. Navigate to the `backend` directory:
+   ```bash
+   cd backend
+   ```
+2. Install dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
+3. Create a `.env` file (see [Environment Variables](#environment-variables)).
+4. Run the server:
+   ```bash
+   uvicorn main:app --reload --port 8000
+   ```
 
-1. n8n Webhook Trigger listens on /patient-intake.
-2. Incoming requests must include x-webhook-secret from N8N_WEBHOOK_SECRET.
-3. n8n forwards the JSON body to the FastAPI /webhook endpoint and echoes the response.
-4. The backend runs the same LangGraph workflow as /chat.
+### Frontend Setup
 
-The n8n workflow definition is stored in backend/n8n_workflow.json.
+1. Navigate to the `frontend` directory:
+   ```bash
+   cd frontend
+   ```
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Run the development server:
+   ```bash
+   npm run dev
+   ```
+   *The frontend will be available at `http://localhost:9002`.*
 
-## 4) LangGraph workflow design
+### Docker Deployment
 
-LangGraph is wired as a state machine with the following nodes:
+You can run the entire stack (frontend and backend) simultaneously using Docker Compose.
 
-- intake -> triage -> memory -> (scheduling or decision) -> decision -> END
+1. Create your local environment file:
+   ```bash
+   cp .env.example .env
+   ```
+2. Fill in at least `GOOGLE_API_KEY` and `JWT_SECRET`.
+3. For Docker, keep:
+   ```env
+   MONGODB_URI=mongodb://mongo:27017
+   DOCKER_PUBLIC_BACKEND_URL=http://localhost:8000
+   ```
+   `mongo` is the Docker service name used by the backend container. `DOCKER_PUBLIC_BACKEND_URL` is embedded into the frontend and must be reachable from your browser, so use `localhost:8000` for local Docker.
+4. Run the stack from the project root:
+   ```bash
+   docker-compose up --build
+   ```
+5. Seed initial data in another terminal:
+   ```bash
+   docker-compose exec backend python scripts/populate_doctors.py
+   docker-compose exec backend python scripts/seed_calendar.py
+   ```
+6. The services will be available at:
+   - **Frontend**: `http://localhost:9002`
+   - **Backend API**: `http://localhost:8000`
 
-Routing details:
+## Environment Variables
 
-- If any node sets state.error, the graph ends early.
-- If severity == "urgent", the graph skips scheduling and returns an emergency response.
-- Otherwise, it schedules a slot and then finalizes the booking decision.
+### Backend (.env)
+- `GOOGLE_API_KEY`: Your Google Gemini API key.
+- `N8N_WEBHOOK_SECRET`: Shared secret for optional n8n webhook validation. Leave empty to disable `/webhook`.
+- `MONGODB_URI`: MongoDB connection string.
+- `MONGODB_DB`: MongoDB database name.
+- `JWT_SECRET`: Secret used to sign backend bearer tokens.
+- `SMTP_HOST`: SMTP server hostname for confirmation emails (optional).
+- `SMTP_PORT`: SMTP server port (default: `587`).
+- `SMTP_USERNAME`: SMTP username (optional if the server does not require auth).
+- `SMTP_PASSWORD`: SMTP password (optional if the server does not require auth).
+- `SMTP_FROM_EMAIL`: Sender email address.
+- `SMTP_FROM_NAME`: Sender display name (default: `MediFlow`).
+- `SMTP_USE_TLS`: Whether to use TLS/starttls (default: `true`).
+- `CLINIC_TIMEZONE`: Clinic timezone (default: `Asia/Kathmandu`).
+- `CLINIC_OPEN_HOUR`: Opening hour in 24-hour time (default: `9`).
+- `CLINIC_CLOSE_HOUR`: Closing hour in 24-hour time (default: `17`).
+- `CLINIC_SLOT_MINUTES`: Appointment slot duration (default: `30`).
+- `DEFAULT_DOCTOR_NAME`: Default doctor name for scheduling (optional).
 
-The graph is defined in backend/graph.py and uses the shared schema in backend/state.py.
+### Frontend (.env)
+- `NEXT_PUBLIC_BACKEND_URL`: URL of the FastAPI backend (default: `http://localhost:8000`).
 
-## 5) Agent responsibilities
+## Project Structure
 
-- intake_agent: Uses Gemini (ChatGoogleGenerativeAI) to parse name, email, phone, and symptoms from the latest user message.
-- triage_agent: Classifies severity as low, medium, or urgent based on symptoms.
-- memory_agent: Loads patient history from Firestore if patient_id is provided.
-- scheduling_agent: Finds the next available 30-minute slot in business hours and populates doctor_name.
-- decision_engine: Creates Firestore records, queues confirmation email, and returns the final response.
+- `backend/`: FastAPI application, LangGraph agents, and services.
+  - `agents/`: LLM-based logic for intake, triage, and scheduling.
+  - `services/`: Integrations with MongoDB, Calendar, and Notify.
+- `frontend/`: Next.js application with React components.
+  - `src/components/`: UI components for Chat, Dashboard, and Auth.
+  - `src/context/`: Authentication and state management.
+- `docs/`: Additional documentation and design blueprints.
 
-All agents live under backend/agents/.
+## License
 
-## 6) Firestore collections and data model
-
-The backend uses Firestore via the Admin SDK. Key collections:
-
-- patients/{patient_id}
-  - user_id, name, email, phone, updated_at
-- appointments/{appointment_id}
-  - session_id, patient_id, user_id, patient_name, patient_email, patient_phone
-  - symptoms, severity, slot_start, slot_end, slot_start_ts, slot_end_ts
-  - doctor_name, confirmed, created_at, status, error
-- calendar_events/{event_id}
-  - appointment_id, patient info, slot info, severity, created_at
-- mail (default)
-  - queued email docs for the Firebase Trigger Email extension
-
-See backend/services/sheets.py and backend/services/calendar.py for the data shape.
-
-## 7) Email confirmation flow
-
-When a booking is created, the backend queues an email document into the Firestore collection
-specified by FIREBASE_MAIL_COLLECTION (default: mail). The Firebase Trigger Email extension
-then sends the actual email using that queued document.
-
-## 8) Authentication and security
-
-- Backend accepts an optional Firebase ID token. It can be provided in the Authorization header
-  (Bearer token) or in the request body as id_token.
-- The token is verified using Firebase Admin SDK in backend/services/firebase.py.
-- The frontend currently uses a mocked AuthContext for local testing (hardcoded user and token).
-  Replace this with real Firebase Authentication for production.
-
-## 9) Configuration and environment variables
-
-Backend reads from .env (loaded at startup):
-
-- GOOGLE_API_KEY (required) - Gemini API key for intake/triage
-- N8N_WEBHOOK_SECRET (required) - webhook shared secret
-- FIREBASE_CREDENTIALS_FILE (required) - path to service account JSON
-- FIREBASE_PROJECT_ID (optional) - used by Admin SDK
-- FIREBASE_MAIL_COLLECTION (optional, default: mail)
-- DEFAULT_DOCTOR_NAME (optional, default: Dr. Anika Rao)
-
-Frontend uses:
-
-- NEXT_PUBLIC_BACKEND_URL (optional, default: http://localhost:8000)
-
-## 10) How to run
-
-Backend:
-
-1. cd backend
-2. pip install -r requirements.txt
-3. uvicorn main:app --reload --host 0.0.0.0 --port 8000
-
-Frontend:
-
-1. cd frontend
-2. npm install
-3. npm run dev
-
-Convenience:
-
-- run-all.ps1 starts both backend and frontend in separate terminals.
-
-## 11) Key files and directories
-
-Root:
-
-- run-all.ps1 - starts both services
-- firestore.rules - Firestore security rules
-- firebase_credentials.json - service account JSON (local only, do not commit)
-
-Backend:
-
-- backend/main.py - FastAPI entrypoint with /chat and /webhook
-- backend/graph.py - LangGraph workflow wiring
-- backend/state.py - shared graph state schema
-- backend/agents/ - LLM agents and decision engine
-- backend/services/ - Firestore, scheduling, email, history helpers
-- backend/n8n_workflow.json - n8n webhook flow
-
-Frontend:
-
-- frontend/src/app/page.tsx - main page layout
-- frontend/src/components/chat/AiChat.tsx - chat UI and API calls
-- frontend/src/components/dashboard/AppointmentsDashboard.tsx - Firestore-backed dashboard
-- frontend/src/context/AuthContext.tsx - auth context (currently mocked)
-- frontend/src/lib/api-client.ts - backend client
-- frontend/src/lib/firebase.ts - Firebase client SDK setup
-
-## 12) Local development notes
-
-- Firestore rules must allow the operations you expect (see firestore.rules).
-- If Firestore is not configured, the scheduling/appointment steps will degrade or return dummy data.
-- Replace the mocked AuthContext to test real user auth and token verification.
-- The n8n workflow can be imported and run separately if you need a webhook gateway.
+This project is licensed under the MIT License.

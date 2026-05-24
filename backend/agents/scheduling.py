@@ -1,12 +1,49 @@
 from __future__ import annotations
 
 import logging
+from typing import Optional
 
 from config.settings import get_settings
 from services.calendar import get_next_available_slot
+from services.mongo import get_database
 from state import AppointmentState
 
 LOGGER = logging.getLogger(__name__)
+
+
+async def _resolve_doctor(state: AppointmentState) -> tuple[Optional[str], Optional[str]]:
+    """Resolve a doctor name and ID based on requests."""
+    requested_doc_id = state.get("requested_doctor_id")
+    requested_spec = state.get("requested_specialization")
+    
+    try:
+        db = get_database()
+    except Exception:
+        settings = get_settings()
+        return settings.default_doctor_name, None
+    
+    try:
+        if requested_doc_id:
+            from services.mongo import oid
+
+            try:
+                doc = db.doctors.find_one({"_id": oid(requested_doc_id)})
+            except ValueError:
+                doc = None
+            if doc:
+                return doc.get("full_name"), str(doc["_id"])
+
+        if requested_spec:
+            doc = db.doctors.find_one(
+                {"specialization": requested_spec, "is_available": True}
+            )
+            if doc:
+                return doc.get("full_name"), str(doc["_id"])
+    except Exception:
+        pass
+            
+    settings = get_settings()
+    return settings.default_doctor_name, None
 
 
 async def scheduling_agent(state: AppointmentState) -> AppointmentState:
@@ -40,8 +77,11 @@ async def scheduling_agent(state: AppointmentState) -> AppointmentState:
 
         state["available_slot"] = slot_start
         state["slot_end"] = slot_end
-        settings = get_settings()
-        state["doctor_name"] = state.get("doctor_name") or settings.default_doctor_name
+        
+        doctor_name, doctor_id = await _resolve_doctor(state)
+        state["doctor_name"] = doctor_name
+        state["requested_doctor_id"] = doctor_id
+        state["selected_doctor_id"] = doctor_id
 
     except Exception as exc:
         LOGGER.exception("Scheduling agent failed")
