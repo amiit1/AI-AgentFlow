@@ -15,15 +15,27 @@ class AppointmentState(TypedDict, total=False):
     symptoms: List[str]
     severity: Optional[str]
     history: Optional[str]
+    profile_context: Optional[str]
+    appointments_context: Optional[str]
+    clinic_guidelines: Optional[str]
     available_slot: Optional[str]
     slot_end: Optional[str]
     doctor_name: Optional[str]
+    requested_specialization: Optional[str]
+    requested_doctor_id: Optional[str]
     appointment_id: Optional[str]
     status: Optional[str]
     confirmed: bool
     response: str
     message_log: List[str]
     error: Optional[str]
+    intent: Optional[str]
+    doctors: Optional[List[dict]]
+    missing_fields: List[str]
+    next_question: Optional[str]
+    appointment_preview: Optional[dict]
+    selected_doctor_id: Optional[str]
+    selected_doctor: Optional[dict]
 
 
 def build_state(payload: dict) -> AppointmentState:
@@ -46,15 +58,26 @@ def build_state(payload: dict) -> AppointmentState:
         "symptoms": [str(item) for item in symptoms if item is not None],
         "severity": payload.get("severity"),
         "history": payload.get("history"),
+        "profile_context": payload.get("profile_context"),
+        "appointments_context": payload.get("appointments_context"),
         "available_slot": payload.get("available_slot"),
         "slot_end": payload.get("slot_end"),
         "doctor_name": payload.get("doctor_name"),
+        "requested_specialization": payload.get("requested_specialization"),
+        "requested_doctor_id": payload.get("requested_doctor_id"),
         "appointment_id": payload.get("appointment_id"),
         "status": payload.get("status"),
         "confirmed": bool(payload.get("confirmed", False)),
         "response": payload.get("response", ""),
         "message_log": [str(item) for item in message_log if item is not None],
         "error": payload.get("error"),
+        "intent": payload.get("intent"),
+        "doctors": payload.get("doctors"),
+        "missing_fields": payload.get("missing_fields") or [],
+        "next_question": payload.get("next_question"),
+        "appointment_preview": payload.get("appointment_preview"),
+        "selected_doctor_id": payload.get("selected_doctor_id"),
+        "selected_doctor": payload.get("selected_doctor"),
     }
 
     return state

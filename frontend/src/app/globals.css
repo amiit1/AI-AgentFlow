@@ -4,31 +4,39 @@
 
 @layer base {
   :root {
-    --background: 204 30% 95%; /* #EDF3F7 */
+    --background: 202 36% 96%;
     --foreground: 224 71% 4%;
     --card: 0 0% 100%;
     --card-foreground: 224 71% 4%;
     --popover: 0 0% 100%;
     --popover-foreground: 224 71% 4%;
-    --primary: 224 100% 58%; /* #2962FF */
+    --primary: 195 78% 43%;
     --primary-foreground: 0 0% 100%;
     --secondary: 204 20% 90%;
     --secondary-foreground: 224 71% 4%;
     --muted: 204 15% 90%;
     --muted-foreground: 224 10% 40%;
-    --accent: 180 25% 24%; /* #2E4D4D */
+    --accent: 170 48% 34%;
     --accent-foreground: 0 0% 100%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
     --border: 214.3 31.8% 91.4%;
     --input: 214.3 31.8% 91.4%;
-    --ring: 224 100% 58%;
-    --radius: 0.75rem;
-    --chart-1: 224 100% 58%;
-    --chart-2: 180 25% 24%;
+    --ring: 195 78% 43%;
+    --radius: 0.5rem;
+    --chart-1: 195 78% 43%;
+    --chart-2: 170 48% 34%;
     --chart-3: 197 37% 24%;
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
+    --sidebar-background: 0 0% 99%;
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 240 4.8% 95.9%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
   }
 
   .dark {
@@ -38,19 +46,27 @@
     --card-foreground: 210 40% 98%;
     --popover: 224 71% 4%;
     --popover-foreground: 210 40% 98%;
-    --primary: 224 100% 58%;
+    --primary: 192 72% 52%;
     --primary-foreground: 0 0% 100%;
     --secondary: 217.2 32.6% 17.5%;
     --secondary-foreground: 210 40% 98%;
     --muted: 217.2 32.6% 17.5%;
     --muted-foreground: 215 20.2% 65.1%;
-    --accent: 180 25% 24%;
+    --accent: 170 48% 36%;
     --accent-foreground: 210 40% 98%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 210 40% 98%;
     --border: 217.2 32.6% 17.5%;
     --input: 217.2 32.6% 17.5%;
-    --ring: 224 100% 58%;
+    --ring: 192 72% 52%;
+    --sidebar-background: 240 5.9% 10%;
+    --sidebar-foreground: 240 4.8% 95.9%;
+    --sidebar-primary: 224.3 76.3% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 3.7% 15.9%;
+    --sidebar-accent-foreground: 240 4.8% 95.9%;
+    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
   }
 }
 
@@ -60,16 +76,87 @@
   }
   body {
     @apply bg-background text-foreground font-body;
+    background:
+      linear-gradient(180deg, hsl(var(--background)) 0%, hsl(192 40% 93%) 100%);
   }
   h1, h2, h3, h4, h5, h6 {
     @apply font-headline;
   }
 }
 
+.bg-app {
+  background:
+    linear-gradient(180deg, hsl(var(--background) / 0.98) 0%, hsl(192 42% 93% / 0.98) 100%);
+}
+
+.dark .bg-app,
+.dark body {
+  background:
+    linear-gradient(180deg, hsl(224 71% 4%) 0%, hsl(206 45% 8%) 100%);
+}
+
+.brand-mark {
+  @apply flex h-28 w-28 items-center justify-center rounded-lg border border-border/60 bg-white shadow-sm dark:bg-background;
+}
+
 .chat-bubble-user {
-  @apply bg-primary text-primary-foreground rounded-2xl rounded-tr-none px-4 py-2 max-w-[80%] self-end shadow-sm;
+  @apply max-w-[86%] self-end rounded-lg rounded-tr-sm bg-primary px-4 py-2.5 text-sm leading-relaxed text-primary-foreground shadow-sm sm:max-w-[74%];
 }
 
 .chat-bubble-ai {
-  @apply bg-card text-card-foreground border border-border rounded-2xl rounded-tl-none px-4 py-2 max-w-[80%] self-start shadow-sm;
+  @apply max-w-[90%] self-start rounded-lg rounded-tl-sm border border-border bg-card px-4 py-2.5 text-sm leading-relaxed text-card-foreground shadow-sm sm:max-w-[78%];
+}
+
+.prose p {
+  @apply mb-2 mt-0;
+}
+.prose p:last-child {
+  @apply mb-0;
+}
+
+.calendar-shell .fc {
+  --fc-border-color: hsl(var(--border));
+  --fc-page-bg-color: hsl(var(--background));
+  --fc-neutral-bg-color: hsl(var(--muted) / 0.35);
+  --fc-list-event-hover-bg-color: hsl(var(--muted) / 0.5);
+  color: hsl(var(--foreground));
+}
+
+.calendar-shell .fc .fc-button {
+  background: hsl(var(--primary));
+  border-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  padding: 0.35rem 0.6rem;
+  text-transform: capitalize;
+}
+
+.calendar-shell .fc .fc-button:disabled {
+  opacity: 0.55;
+}
+
+.calendar-shell .fc .fc-toolbar-title {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.calendar-shell .fc .fc-event {
+  border-radius: 5px;
+  padding: 1px 3px;
+  cursor: pointer;
+}
+
+.calendar-shell .fc .fc-col-header-cell,
+.calendar-shell .fc .fc-timegrid-slot-label,
+.calendar-shell .fc .fc-list-day-cushion {
+  color: hsl(var(--muted-foreground));
+}
+
+@media (max-width: 640px) {
+  .calendar-shell .fc .fc-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
 }

@@ -1,34 +1,35 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Stethoscope, MessageSquare, Calendar, ShieldCheck, ChevronRight, ChevronLeft } from "lucide-react";
+import { MessageSquare, Calendar, ShieldCheck, ChevronRight, ChevronLeft } from "lucide-react";
 
 const ONBOARDING_STEPS = [
   {
     title: "Welcome to MediFlow AI",
     description: "Experience the future of healthcare management. Our platform combines professional medical expertise with advanced AI to prioritize your health.",
-    icon: <Stethoscope className="w-12 h-12 text-primary" />,
-    color: "bg-blue-50",
+    icon: <Image src="/mediflow_bgrm.png" alt="MediFlow AI" width={104} height={104} priority />,
+    color: "bg-cyan-50 dark:bg-cyan-950/20",
   },
   {
     title: "Smart Scheduling",
     description: "No more complex forms. Just chat with our AI Assistant using natural language to find and book appointments that fit your schedule.",
     icon: <MessageSquare className="w-12 h-12 text-primary" />,
-    color: "bg-indigo-50",
+    color: "bg-blue-50 dark:bg-blue-950/20",
   },
   {
     title: "Instant Care Triage",
     description: "Describe your symptoms and our AI instantly assesses the severity, helping you get the right level of care exactly when you need it.",
     icon: <ShieldCheck className="w-12 h-12 text-primary" />,
-    color: "bg-teal-50",
+    color: "bg-emerald-50 dark:bg-emerald-950/20",
   },
   {
     title: "Your Health, Organized",
     description: "Manage all your upcoming visits and medical history in one secure, intuitive dashboard. Stay informed about every step of your care journey.",
     icon: <Calendar className="w-12 h-12 text-primary" />,
-    color: "bg-sky-50",
+    color: "bg-slate-50 dark:bg-slate-900/60",
   },
 ];
 
@@ -56,10 +57,10 @@ export function Onboarding({ onComplete }: OnboardingProps) {
   const step = ONBOARDING_STEPS[currentStep];
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/95 backdrop-blur-sm p-4">
-      <Card className="max-w-xl w-full border-none shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-app p-4">
+      <Card className="max-w-xl w-full border-border/70 shadow-2xl overflow-hidden bg-card/95 backdrop-blur">
         <div className={`h-48 flex items-center justify-center ${step.color} transition-colors duration-500`}>
-          <div className="p-6 bg-white rounded-full shadow-lg animate-in zoom-in duration-500">
+          <div className="p-5 bg-white rounded-lg shadow-lg animate-in zoom-in duration-500 dark:bg-background">
             {step.icon}
           </div>
         </div>

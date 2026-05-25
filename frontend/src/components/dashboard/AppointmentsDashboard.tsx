@@ -2,89 +2,73 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { collection, query, where, getDocs, orderBy, updateDoc, doc, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { useAuth } from "@/context/AuthContext";
+import { Appointment, getAppointments } from "@/lib/api-client";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { RefreshCw, Calendar, Activity, Clock, Stethoscope, FileText, CheckCircle2, Mail } from "lucide-react";
-import { format } from "date-fns";
+import { RefreshCw, Calendar, FileText, CheckCircle2, Mail } from "lucide-react";
 
-interface Appointment {
-  id: string;
-  slot_start: any;
-  patient_name: string;
-  patient_email: string;
-  symptoms: string;
-  severity: "Low" | "Medium" | "High";
-  status: "pending" | "confirmed" | "cancelled";
-  patient_id: string;
-  doctor_name?: string;
+function formatNepalDateTime(value?: string, long = false) {
+  if (!value) return "Not scheduled";
+  return `${new Intl.DateTimeFormat(undefined, {
+    weekday: long ? "long" : undefined,
+    year: "numeric",
+    month: long ? "long" : "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Kathmandu",
+  }).format(new Date(value))} NPT`;
 }
 
 export function AppointmentsDashboard() {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const { toast } = useToast();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchAppointments = useCallback(async () => {
-    if (!user) return;
+    if (!user || !token) return;
     setLoading(true);
     try {
-      const appointmentsRef = collection(db, "appointments");
-      const q = query(
-        appointmentsRef,
-        where("patient_id", "==", user.uid),
-        orderBy("slot_start", "desc")
-      );
-      
-      const querySnapshot = await getDocs(q);
-      const data: Appointment[] = [];
-      querySnapshot.forEach((doc) => {
-        data.push({ id: doc.id, ...doc.data() } as Appointment);
-      });
+      const data = await getAppointments(token);
       setAppointments(data);
     } catch (err: any) {
-      console.error("Firestore error:", err);
+      console.error("Appointments error:", err);
+      toast({
+        variant: "destructive",
+        title: "Dashboard Error",
+        description: "Failed to load appointments. Please try refreshing.",
+      });
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, token, toast]);
 
   useEffect(() => {
     fetchAppointments();
   }, [fetchAppointments]);
-
-  const confirmViaEmail = async (appointmentId: string) => {
-    try {
-      const apptRef = doc(db, "appointments", appointmentId);
-      await updateDoc(apptRef, {
-        status: "confirmed",
-        confirmed_at: Timestamp.now()
-      });
-      toast({
-        title: "Appointment Confirmed",
-        description: "Your appointment has been finalized. You can now download your PDF summary.",
-      });
-      fetchAppointments();
-    } catch (error) {
-      console.error("Confirmation error:", error);
-    }
-  };
 
   const downloadPDF = (appt: Appointment) => {
     // In a real app, this would trigger a PDF generation service.
     // Here we simulate it by opening a print-friendly version of the summary.
     const printWindow = window.open('', '_blank');
     if (printWindow) {
+      const escapeHtml = (value: unknown) =>
+        String(value ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#039;");
+      const symptoms = Array.isArray(appt.symptoms) ? appt.symptoms.join(", ") : appt.symptoms;
       printWindow.document.write(`
         <html>
           <head>
-            <title>Appointment Summary - ${appt.id}</title>
+            <title>Appointment Summary - ${escapeHtml(appt.id)}</title>
             <style>
               body { font-family: 'Inter', sans-serif; padding: 40px; color: #333; }
               .header { border-bottom: 2px solid #2962FF; padding-bottom: 20px; margin-bottom: 30px; }
@@ -97,16 +81,16 @@ export function AppointmentsDashboard() {
           <body>
             <div class="header">
               <div class="title">MediFlow AI Appointment Confirmation</div>
-              <p>Appointment ID: ${appt.id}</p>
+              <p>Appointment ID: ${escapeHtml(appt.id)}</p>
             </div>
             <div class="details">
-              <p><span class="label">Patient Name:</span> ${appt.patient_name}</p>
-              <p><span class="label">Patient Email:</span> ${appt.patient_email}</p>
-              <p><span class="label">Doctor:</span> ${appt.doctor_name || 'General Practitioner'}</p>
-              <p><span class="label">Date & Time:</span> ${format(appt.slot_start.toDate(), "PPPPp")}</p>
-              <p><span class="label">Symptoms:</span> ${appt.symptoms}</p>
-              <p><span class="label">Severity:</span> ${appt.severity}</p>
-              <p><span class="label">Status:</span> ${appt.status.toUpperCase()}</p>
+              <p><span class="label">Patient Name:</span> ${escapeHtml(appt.patient_name)}</p>
+              <p><span class="label">Patient Email:</span> ${escapeHtml(appt.patient_email)}</p>
+              <p><span class="label">Doctor:</span> ${escapeHtml(appt.doctor_name || 'General Practitioner')}</p>
+              <p><span class="label">Date & Time:</span> ${formatNepalDateTime(appt.slot_start, true)}</p>
+              <p><span class="label">Symptoms:</span> ${escapeHtml(symptoms)}</p>
+              <p><span class="label">Severity:</span> ${escapeHtml(appt.severity)}</p>
+              <p><span class="label">Status:</span> ${escapeHtml(appt.status.toUpperCase())}</p>
             </div>
             <div class="footer">
               <p>Generated by MediFlow AI Health Services. This is an official appointment document.</p>
@@ -121,12 +105,13 @@ export function AppointmentsDashboard() {
   };
 
   const getSeverityBadge = (severity: string) => {
-    switch (severity) {
-      case "High":
+    switch (severity.toLowerCase()) {
+      case "high":
+      case "urgent":
         return <Badge variant="destructive" className="bg-red-500">{severity}</Badge>;
-      case "Medium":
+      case "medium":
         return <Badge className="bg-orange-500 text-white">{severity}</Badge>;
-      case "Low":
+      case "low":
         return <Badge className="bg-green-500 text-white">{severity}</Badge>;
       default:
         return <Badge variant="outline">{severity}</Badge>;
@@ -138,7 +123,11 @@ export function AppointmentsDashboard() {
       case "confirmed":
         return <Badge className="bg-blue-600 text-white flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Confirmed</Badge>;
       case "pending":
-        return <Badge variant="outline" className="text-amber-600 border-amber-200 bg-amber-50 flex items-center gap-1"><Mail className="w-3 h-3" /> Awaiting Email</Badge>;
+        return <Badge variant="outline" className="text-amber-600 border-amber-200 bg-amber-50 flex items-center gap-1"><Mail className="w-3 h-3" /> Pending</Badge>;
+      case "calendar_conflict":
+        return <Badge variant="destructive">Slot Conflict</Badge>;
+      case "cancelled":
+        return <Badge variant="outline">Cancelled</Badge>;
       default:
         return <Badge variant="outline">{status}</Badge>;
     }
@@ -152,7 +141,7 @@ export function AppointmentsDashboard() {
             <Calendar className="w-5 h-5 text-primary" />
             My Appointments
           </CardTitle>
-          <CardDescription>Verify your email to finalize bookings and download PDFs.</CardDescription>
+          <CardDescription>View confirmed bookings and download appointment PDFs.</CardDescription>
         </div>
         <Button 
           variant="outline" 
@@ -173,9 +162,14 @@ export function AppointmentsDashboard() {
             ))}
           </div>
         ) : appointments.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 text-muted-foreground bg-muted/10 rounded-xl border border-dashed">
-            <Clock className="w-10 h-10 opacity-30 mb-2" />
-            <p className="font-semibold">No appointments found</p>
+          <div className="flex flex-col items-center justify-center py-16 px-4 text-center border-2 border-dashed border-muted rounded-xl bg-muted/10">
+            <div className="bg-primary/10 p-4 rounded-full mb-4">
+              <Calendar className="w-10 h-10 text-primary opacity-80" />
+            </div>
+            <h3 className="text-lg font-semibold mb-1">No Upcoming Appointments</h3>
+            <p className="text-muted-foreground text-sm max-w-sm mx-auto mb-6">
+              You haven't scheduled any visits yet. Use the Assistant tab to quickly book a time that works for you.
+            </p>
           </div>
         ) : (
           <div className="rounded-xl border overflow-hidden bg-background">
@@ -192,25 +186,15 @@ export function AppointmentsDashboard() {
                 {appointments.map((appt) => (
                   <TableRow key={appt.id} className="hover:bg-muted/20">
                     <TableCell className="font-medium">
-                      {appt.slot_start?.toDate ? format(appt.slot_start.toDate(), "PPp") : "Not scheduled"}
+                      {formatNepalDateTime(appt.slot_start)}
                     </TableCell>
                     <TableCell>
                       <div className="font-medium">{appt.doctor_name || "Doctor"}</div>
-                      <div className="text-xs text-muted-foreground">{appt.severity} priority</div>
+                      <div className="mt-1">{getSeverityBadge(appt.severity)}</div>
                     </TableCell>
                     <TableCell>{getStatusBadge(appt.status)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
-                        {appt.status === "pending" && (
-                          <Button 
-                            variant="default" 
-                            size="sm" 
-                            className="bg-amber-600 hover:bg-amber-700"
-                            onClick={() => confirmViaEmail(appt.id)}
-                          >
-                            Simulate Email Confirm
-                          </Button>
-                        )}
                         {appt.status === "confirmed" && (
                           <Button 
                             variant="outline" 

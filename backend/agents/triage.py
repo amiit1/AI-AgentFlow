@@ -24,15 +24,22 @@ async def triage_agent(state: AppointmentState) -> AppointmentState:
         [
             (
                 "system",
-                "You are a medical triage assistant. Classify the severity of the symptoms. "
-                "Return only one word: low, medium, or urgent.\n\n"
-                "Classification rules:\n"
-                "- urgent: chest pain, shortness of breath, severe bleeding, loss of consciousness, "
-                "stroke symptoms, high fever >40C, severe allergic reaction\n"
-                "- medium: fever 38-40C, persistent pain >24h, signs of infection, vomiting, "
-                "moderate injury, suspected fracture\n"
-                "- low: common cold, mild headache, routine checkup, minor cuts, "
-                "prescription refill, mild rash",
+                "You are an expert medical triage assistant. Your goal is to classify symptom severity with high precision. "
+                "Classify the severity as: low, medium, or urgent.\n\n"
+                "Detailed Classification Criteria:\n"
+                "- URGENT: Life-threatening or time-sensitive conditions. Includes: chest pain (potential cardiac), "
+                "shortness of breath (respiratory distress), severe bleeding, loss of consciousness, "
+                "signs of stroke (facial drooping, arm weakness, speech difficulty), high fever (>40C/104F), "
+                "anaphylaxis, sudden severe pain (e.g., potential appendicitis or kidney stones).\n"
+                "- MEDIUM: Concerning symptoms requiring evaluation within 24-48 hours. Includes: persistent fever (38-40C), "
+                "persistent pain (e.g., abdominal, back) for >24h, signs of infection (redness, swelling, pus), "
+                "uncontrolled vomiting or diarrhea, moderate injuries (potential sprains or stable fractures).\n"
+                "- LOW: Routine or non-acute issues. Includes: common cold/flu symptoms, mild headache, "
+                "routine checkups, minor cuts/scrapes, prescription refills, chronic stable conditions, "
+                "mild skin rashes without fever.\n\n"
+                "Consider both the type of symptom and its duration/intensity. If in doubt between two levels, "
+                "prioritize patient safety and choose the higher severity. "
+                "Respond with ONLY one word: low, medium, or urgent.",
             ),
             ("human", "Symptoms: {symptoms}"),
         ]
@@ -40,7 +47,7 @@ async def triage_agent(state: AppointmentState) -> AppointmentState:
 
     settings = get_settings()
     llm = ChatGoogleGenerativeAI(
-        model="gemini-3.1-flash-lite-preview",
+        model="gemini-3.1-flash-lite",
         google_api_key=settings.google_api_key,
         temperature=0,
     )
