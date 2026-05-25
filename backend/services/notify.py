@@ -8,13 +8,13 @@ from zoneinfo import ZoneInfo
 
 from config.settings import get_settings
 
-IST = ZoneInfo("Asia/Kathmandu")
+NEPAL_TZ = ZoneInfo("Asia/Kathmandu")
 
 
 def _format_slot(slot_iso: str) -> tuple[str, str]:
     """Return a human-readable slot time and a short date string for email subject."""
-    slot_dt = datetime.fromisoformat(slot_iso).astimezone(IST)
-    return slot_dt.strftime("%d %b %Y, %I:%M %p IST"), slot_dt.strftime("%d %b %Y")
+    slot_dt = datetime.fromisoformat(slot_iso).astimezone(NEPAL_TZ)
+    return slot_dt.strftime("%d %b %Y, %I:%M %p NPT"), slot_dt.strftime("%d %b %Y")
 
 
 def _ics_datetime(value: str) -> str:
@@ -30,6 +30,18 @@ def _escape_ics_text(value: str) -> str:
         .replace("\n", "\\n")
         .replace(";", "\\;")
         .replace(",", "\\,")
+    )
+
+
+def _escape_html(value: object) -> str:
+    """Escape dynamic content for the HTML email template."""
+    text = str(value or "")
+    return (
+        text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&#x27;")
     )
 
 
@@ -89,19 +101,82 @@ def send_confirmation_email(state: dict) -> None:
     slot_text, slot_date = _format_slot(state.get("available_slot", ""))
     patient_name = state.get("patient_name", "Patient")
     doctor_name = state.get("doctor_name", settings.default_doctor_name)
+    severity = str(state.get("severity") or "Routine").title()
+    symptoms = state.get("symptoms") or []
+    symptoms_text = ", ".join(symptoms) if isinstance(symptoms, list) else str(symptoms)
+    safe_patient_name = _escape_html(patient_name)
+    safe_slot_text = _escape_html(slot_text)
+    safe_doctor_name = _escape_html(doctor_name)
+    safe_severity = _escape_html(severity)
+    safe_symptoms = _escape_html(symptoms_text or "Not specified")
 
     subject = f"Appointment Confirmed - {slot_date}"
     html_body = f"""
-    <html>
-      <body style="font-family: Arial, sans-serif; color: #1f2a44;">
-        <h2>Appointment Confirmed</h2>
-        <p>Hi {patient_name},</p>
-        <p>Your appointment is confirmed for <strong>{slot_text}</strong> with <strong>{doctor_name}</strong>.</p>
-        <p><strong>Clinic:</strong> City Clinic, 123 Health Street, Kathmandu</p>
-        <p>An <strong>appointment.ics</strong> calendar file is attached so you can add this booking to your calendar.</p>
-        <p>If you need to cancel or reschedule, please call 01-XXXXXXX.</p>
-        <hr />
-        <p style="font-size: 12px; color: #6b7a90;">This is an automated message from City Clinic.</p>
+    <!doctype html>
+    <html lang="en">
+      <body style="margin:0; padding:0; background:#eef5f7; color:#172033; font-family:Arial, Helvetica, sans-serif;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef5f7; padding:28px 12px;">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px; background:#ffffff; border:1px solid #dbe7ec; border-radius:12px; overflow:hidden;">
+                <tr>
+                  <td style="background:#0f8fb3; padding:24px 28px; color:#ffffff;">
+                    <div style="font-size:13px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase;">MediFlow</div>
+                    <h1 style="margin:10px 0 0; font-size:26px; line-height:1.2;">Appointment confirmed</h1>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:28px;">
+                    <p style="margin:0 0 18px; font-size:16px; line-height:1.55;">Hi {safe_patient_name},</p>
+                    <p style="margin:0 0 22px; font-size:16px; line-height:1.55;">
+                      Your appointment has been confirmed. Please arrive 10 minutes early for check-in.
+                    </p>
+
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #dbe7ec; border-radius:10px; overflow:hidden; margin:0 0 22px;">
+                      <tr>
+                        <td style="padding:16px 18px; background:#f8fbfc; border-bottom:1px solid #dbe7ec; font-size:13px; color:#5b6b7a;">Date and time</td>
+                        <td style="padding:16px 18px; background:#f8fbfc; border-bottom:1px solid #dbe7ec; font-size:15px; font-weight:700; text-align:right;">{safe_slot_text}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:16px 18px; border-bottom:1px solid #dbe7ec; font-size:13px; color:#5b6b7a;">Doctor</td>
+                        <td style="padding:16px 18px; border-bottom:1px solid #dbe7ec; font-size:15px; font-weight:700; text-align:right;">{safe_doctor_name}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:16px 18px; border-bottom:1px solid #dbe7ec; font-size:13px; color:#5b6b7a;">Priority</td>
+                        <td style="padding:16px 18px; border-bottom:1px solid #dbe7ec; font-size:15px; font-weight:700; text-align:right;">{safe_severity}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:16px 18px; font-size:13px; color:#5b6b7a;">Reason for visit</td>
+                        <td style="padding:16px 18px; font-size:15px; font-weight:700; text-align:right;">{safe_symptoms}</td>
+                      </tr>
+                    </table>
+
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 22px;">
+                      <tr>
+                        <td style="padding:16px 18px; background:#edf8f4; border:1px solid #cce9df; border-radius:10px;">
+                          <div style="font-size:14px; font-weight:700; color:#146b58; margin-bottom:6px;">Clinic location</div>
+                          <div style="font-size:14px; line-height:1.5; color:#244056;">City Clinic, 123 Health Street, Kathmandu</div>
+                        </td>
+                      </tr>
+                    </table>
+
+                    <p style="margin:0 0 12px; font-size:14px; line-height:1.55; color:#435366;">
+                      A calendar file is attached so you can add this booking to your calendar.
+                    </p>
+                    <p style="margin:0; font-size:14px; line-height:1.55; color:#435366;">
+                      To cancel or reschedule, please call 01-XXXXXXX.
+                    </p>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:18px 28px; background:#f8fbfc; border-top:1px solid #dbe7ec; font-size:12px; line-height:1.5; color:#718092;">
+                    This is an automated message from City Clinic. Please do not reply to this email.
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
       </body>
     </html>
     """
@@ -112,9 +187,14 @@ def send_confirmation_email(state: dict) -> None:
     message["Subject"] = subject
     message.set_content(
         f"Hi {patient_name},\n\n"
-        f"Your appointment is confirmed for {slot_text} with {doctor_name}.\n"
-        "An appointment.ics calendar file is attached.\n\n"
-        "City Clinic, 123 Health Street, Kathmandu"
+        "Your appointment has been confirmed.\n\n"
+        f"Date and time: {slot_text}\n"
+        f"Doctor: {doctor_name}\n"
+        f"Priority: {severity}\n"
+        f"Reason for visit: {symptoms_text or 'Not specified'}\n"
+        "Clinic: City Clinic, 123 Health Street, Kathmandu\n\n"
+        "An appointment.ics calendar file is attached so you can add this booking to your calendar.\n"
+        "To cancel or reschedule, please call 01-XXXXXXX."
     )
     message.add_alternative(html_body, subtype="html")
     message.add_attachment(

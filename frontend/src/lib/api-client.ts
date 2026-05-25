@@ -36,6 +36,17 @@ export interface ChatHistoryResponse {
   messages: ChatMessage[];
 }
 
+export interface ChatSessionSummary {
+  session_id: string;
+  title: string;
+  updated_at?: string;
+  message_count: number;
+}
+
+export interface ChatSessionsResponse {
+  sessions: ChatSessionSummary[];
+}
+
 export interface Doctor {
   id: string;
   full_name: string;
@@ -180,6 +191,14 @@ export async function getChatHistory(token: string, sessionId: string): Promise<
   });
   const data = await parseResponse<ChatHistoryResponse>(response);
   return data.messages;
+}
+
+export async function getChatSessions(token: string): Promise<ChatSessionSummary[]> {
+  const response = await fetch(`${BACKEND_BASE_URL}/chat/sessions`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await parseResponse<ChatSessionsResponse>(response);
+  return data.sessions;
 }
 
 /**

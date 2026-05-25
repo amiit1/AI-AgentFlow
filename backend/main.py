@@ -66,6 +66,21 @@ class ChatHistoryResponse(BaseModel):
     messages: list[ChatMessageRecord]
 
 
+class ChatSessionSummary(BaseModel):
+    """Summary row for a stored chat session."""
+
+    session_id: str
+    title: str
+    updated_at: Optional[str] = None
+    message_count: int = 0
+
+
+class ChatSessionsResponse(BaseModel):
+    """Stored chat sessions for the current user."""
+
+    sessions: list[ChatSessionSummary]
+
+
 class ChatResponse(BaseModel):
     """Standard response for booking endpoints."""
 
@@ -216,6 +231,10 @@ def _doctor_info(data: dict) -> DoctorInfo:
 
 def _chat_response(result: dict) -> ChatResponse:
     """Build a structured chat response from graph state."""
+    selected_doctor_id = None
+    if not result.get("appointment_id"):
+        selected_doctor_id = result.get("selected_doctor_id") or result.get("requested_doctor_id")
+
     return ChatResponse(
         response=result.get("response", ""),
         confirmed=bool(result.get("confirmed", False)),
@@ -226,7 +245,7 @@ def _chat_response(result: dict) -> ChatResponse:
         missing_fields=result.get("missing_fields") or [],
         next_question=result.get("next_question"),
         appointment_preview=result.get("appointment_preview"),
-        selected_doctor_id=result.get("selected_doctor_id") or result.get("requested_doctor_id"),
+        selected_doctor_id=selected_doctor_id,
     )
 
 
@@ -240,25 +259,27 @@ def _profile_prefill(user_id: str) -> dict:
         f"Email: {profile.get('email') or 'unknown'}",
         f"Phone: {profile.get('phone') or 'unknown'}",
     ]
-    for label, key in [
-        ("Date of birth", "date_of_birth"),
-        ("Emergency contact", "emergency_contact"),
-        ("Allergies", "allergies"),
-        ("Chronic conditions", "chronic_conditions"),
-        ("Medications", "medications"),
-        ("Prior surgeries", "prior_surgeries"),
-        ("Notes", "notes"),
-    ]:
-        if profile.get(key):
-            context_parts.append(f"{label}: {profile.get(key)}")
+    hidden_keys = {"_id", "user_id", "name", "email", "phone", "history"}
+    for key, value in profile.items():
+        if key in hidden_keys or value in (None, "", []):
+            continue
+        label = key.replace("_", " ").replace("medicalHistory", "medical history").title()
+        context_parts.append(f"{label}: {value}")
     if history:
-        latest = history[-1]
-        context_parts.append(
-            "Latest medical history: "
-            f"{latest.get('date') or 'unknown date'}; "
-            f"{latest.get('doctor') or 'unknown source'}; "
-            f"{latest.get('notes') or latest.get('diagnosis') or ''}"
-        )
+        context_parts.append("Medical history:")
+        for entry in history[-5:]:
+            if not isinstance(entry, dict):
+                context_parts.append(f"- {entry}")
+                continue
+            details = [
+                str(entry.get("date") or "unknown date"),
+                str(entry.get("doctor") or entry.get("provider") or "unknown source"),
+            ]
+            for key, value in entry.items():
+                if key in {"date", "doctor", "provider"} or value in (None, "", []):
+                    continue
+                details.append(f"{key.replace('_', ' ')}: {value}")
+            context_parts.append(f"- {'; '.join(details)}")
     return {
         "patient_name": profile.get("name"),
         "patient_email": profile.get("email"),
@@ -291,6 +312,44 @@ def _stored_chat_messages(user_id: str, session_id: str) -> list[dict]:
     return list((doc or {}).get("messages") or [])
 
 
+def _chat_session_title(messages: list[dict], session_id: str) -> str:
+    """Build a short display title from the first user message."""
+    for message in messages:
+        if message.get("role") == "user":
+            content = str(message.get("content") or "").strip()
+            if content:
+                return content[:48] + ("..." if len(content) > 48 else "")
+    return f"Chat {session_id[-6:]}"
+
+
+def _stored_chat_sessions(user_id: str, limit: int = 20) -> list[dict]:
+    """Return chat session summaries for a user."""
+    db = get_database()
+    sessions: list[dict] = []
+    docs = db.chat_sessions.find({"user_id": user_id}).sort("updated_at", -1).limit(limit)
+    for doc in docs:
+        messages = list(doc.get("messages") or [])
+        updated_at = doc.get("updated_at")
+        sessions.append(
+            {
+                "session_id": str(doc.get("session_id") or ""),
+                "title": _chat_session_title(messages, str(doc.get("session_id") or "")),
+                "updated_at": updated_at.isoformat()
+                if hasattr(updated_at, "isoformat")
+                else updated_at,
+                "message_count": len(messages),
+            }
+        )
+    return sessions
+
+
+def _stored_booking_draft(user_id: str, session_id: str) -> dict | None:
+    """Return the active booking draft for a chat session."""
+    doc = get_database().chat_sessions.find_one({"user_id": user_id, "session_id": session_id})
+    draft = (doc or {}).get("booking_draft")
+    return draft if isinstance(draft, dict) else None
+
+
 def _append_chat_messages(user_id: str, session_id: str, messages: list[dict]) -> None:
     """Append chat messages to the current session transcript."""
     if not messages:
@@ -304,6 +363,21 @@ def _append_chat_messages(user_id: str, session_id: str, messages: list[dict]) -
             "$setOnInsert": {"created_at": now, "user_id": user_id, "session_id": session_id},
             "$push": {"messages": {"$each": messages}},
         },
+        upsert=True,
+    )
+
+
+def _store_booking_draft(user_id: str, session_id: str, draft: dict | None) -> None:
+    """Persist or clear the proposed appointment awaiting chat confirmation."""
+    db = get_database()
+    update: dict = {"$set": {"updated_at": now_utc()}}
+    if draft:
+        update["$set"]["booking_draft"] = draft
+    else:
+        update["$unset"] = {"booking_draft": ""}
+    db.chat_sessions.update_one(
+        {"user_id": user_id, "session_id": session_id},
+        update,
         upsert=True,
     )
 
@@ -328,6 +402,50 @@ def _appointment_slot_end(doc: dict) -> str | None:
             return None
 
     return (start_dt + timedelta(minutes=get_settings().clinic_slot_minutes)).isoformat()
+
+
+def _release_duplicate_pending_holds(
+    db, user_id: str, appointment_id, appointment: dict
+) -> None:
+    """Cancel duplicate pending holds for the same user's exact appointment slot."""
+    if appointment.get("status") not in {"pending", "calendar_conflict"}:
+        return
+
+    slot_filters: list[dict] = []
+    if appointment.get("slot_start_ts") and appointment.get("slot_end_ts"):
+        slot_filters.append(
+            {
+                "slot_start_ts": appointment["slot_start_ts"],
+                "slot_end_ts": appointment["slot_end_ts"],
+            }
+        )
+    if appointment.get("slot_start") and appointment.get("slot_end"):
+        slot_filters.append(
+            {
+                "slot_start": appointment["slot_start"],
+                "slot_end": appointment["slot_end"],
+            }
+        )
+
+    if not slot_filters:
+        return
+
+    db.appointments.update_many(
+        {
+            "_id": {"$ne": appointment_id},
+            "user_id": user_id,
+            "status": "pending",
+            "$or": slot_filters,
+        },
+        {
+            "$set": {
+                "status": "cancelled",
+                "confirmed": False,
+                "error": "Duplicate pending hold released during appointment confirmation",
+                "updated_at": now_utc(),
+            }
+        },
+    )
 
 
 @app.post("/auth/register", response_model=AuthResponse)
@@ -410,6 +528,9 @@ async def chat(
     stored_messages = await asyncio.to_thread(
         _stored_chat_messages, user_id, payload.session_id
     )
+    booking_draft = await asyncio.to_thread(
+        _stored_booking_draft, user_id, payload.session_id
+    )
     if stored_messages:
         message_log = [str(item.get("content") or "") for item in stored_messages]
     else:
@@ -425,6 +546,7 @@ async def chat(
         "appointments_context": _appointment_context(user_id),
         "requested_specialization": payload.requested_specialization,
         "requested_doctor_id": payload.requested_doctor_id,
+        "appointment_preview": booking_draft,
         "user_id": user_id,
         "message_log": message_log,
     }
@@ -432,6 +554,9 @@ async def chat(
     try:
         result = await run_graph(state_payload)
         response = _chat_response(result)
+        next_draft = result.get("appointment_preview")
+        if result.get("appointment_id") or not next_draft:
+            next_draft = None
         await asyncio.to_thread(
             _append_chat_messages,
             user_id,
@@ -449,9 +574,25 @@ async def chat(
                 },
             ],
         )
+        await asyncio.to_thread(
+            _store_booking_draft,
+            user_id,
+            payload.session_id,
+            next_draft,
+        )
         return response
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/chat/sessions", response_model=ChatSessionsResponse)
+def get_chat_sessions(current_user: dict = Depends(get_current_user)) -> ChatSessionsResponse:
+    """Return stored chat sessions for the authenticated user."""
+    user_id = _user_id(current_user)
+    sessions = _stored_chat_sessions(user_id)
+    return ChatSessionsResponse(
+        sessions=[ChatSessionSummary(**session) for session in sessions]
+    )
 
 
 @app.get("/chat/{session_id}/history", response_model=ChatHistoryResponse)
@@ -567,7 +708,7 @@ def confirm_appointment(
         {
             "_id": appointment_oid,
             "user_id": user_id,
-            "status": {"$in": ["pending", "confirmed"]},
+            "status": {"$in": ["pending", "confirmed", "calendar_conflict"]},
         }
     )
     if not doc:
@@ -581,10 +722,13 @@ def confirm_appointment(
             detail="Appointment is missing its scheduled time. Please book another appointment.",
         )
 
+    _release_duplicate_pending_holds(db, user_id, appointment_oid, doc)
+
     if not calendar.is_slot_available(
         slot_start,
         slot_end,
         exclude_appointment_id=appointment_id,
+        doctor_id=doc.get("doctor_id"),
     ):
         db.appointments.update_one(
             {"_id": appointment_oid, "user_id": user_id},
@@ -609,6 +753,7 @@ def confirm_appointment(
                 "status": "confirmed",
                 "confirmed": True,
                 "confirmed_at": now_utc(),
+                "error": None,
                 "updated_at": now_utc(),
             }
         },

@@ -61,7 +61,22 @@ def _build_graph():
             END: END,
         },
     )
-    workflow.add_edge("scheduling", "decision")
+    def route_after_scheduling(state: AppointmentState) -> str:
+        """Pause before booking when the patient needs to choose a doctor."""
+        if state.get("skip_decision"):
+            return END
+        if state.get("doctors") and state.get("next_question") and not state.get("selected_doctor_id"):
+            return END
+        return "decision"
+
+    workflow.add_conditional_edges(
+        "scheduling",
+        route_after_scheduling,
+        {
+            "decision": "decision",
+            END: END,
+        },
+    )
     workflow.add_edge("decision", END)
 
     return workflow.compile()

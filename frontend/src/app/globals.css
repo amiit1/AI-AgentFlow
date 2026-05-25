@@ -100,11 +100,11 @@
 }
 
 .chat-bubble-user {
-  @apply bg-primary text-primary-foreground rounded-lg rounded-tr-sm px-4 py-2 max-w-[80%] self-end shadow-sm;
+  @apply max-w-[86%] self-end rounded-lg rounded-tr-sm bg-primary px-4 py-2.5 text-sm leading-relaxed text-primary-foreground shadow-sm sm:max-w-[74%];
 }
 
 .chat-bubble-ai {
-  @apply bg-card text-card-foreground border border-border rounded-lg rounded-tl-sm px-4 py-2 max-w-[80%] self-start shadow-sm;
+  @apply max-w-[90%] self-start rounded-lg rounded-tl-sm border border-border bg-card px-4 py-2.5 text-sm leading-relaxed text-card-foreground shadow-sm sm:max-w-[78%];
 }
 
 .prose p {

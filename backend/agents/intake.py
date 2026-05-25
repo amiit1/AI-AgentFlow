@@ -181,6 +181,11 @@ async def intake_agent(state: AppointmentState) -> AppointmentState:
             symptoms = _extract_symptoms(conversation)
         state["symptoms"] = symptoms
         state["intent"] = _infer_intent(conversation, parsed.get("intent", "booking"))
+        if state.get("appointment_preview") and any(
+            term in user_message.lower()
+            for term in ["yes", "confirm", "book", "no", "change", "different", "another"]
+        ):
+            state["intent"] = "booking"
 
     except json.JSONDecodeError as exc:
         LOGGER.exception("Failed to parse intake JSON")

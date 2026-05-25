@@ -16,13 +16,13 @@ from zoneinfo import ZoneInfo
 
 from services.mongo import get_database, now_utc, oid, serialize_doc
 
-IST = ZoneInfo("Asia/Kolkata")
+NEPAL_TZ = ZoneInfo("Asia/Kathmandu")
 
 
 def _ensure_aware(value: datetime) -> datetime:
-    """Ensure a datetime is timezone-aware, defaulting to IST."""
+    """Ensure a datetime is timezone-aware, defaulting to Nepal time."""
     if value.tzinfo is None:
-        return value.replace(tzinfo=IST)
+        return value.replace(tzinfo=NEPAL_TZ)
     return value
 
 

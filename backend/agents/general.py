@@ -20,6 +20,10 @@ SPECIALTY_KEYWORDS = {
     "pregnancy": "Gynecology",
     "brain": "Neurology",
     "neuro": "Neurology",
+    "migraine": "Neurology",
+    "seizure": "Neurology",
+    "numbness": "Neurology",
+    "stroke": "Neurology",
     "stomach": "Gastroenterology",
     "digest": "Gastroenterology",
     "mental": "Psychiatry",
@@ -28,6 +32,36 @@ SPECIALTY_KEYWORDS = {
     "tooth": "Dentistry",
     "eye": "Ophthalmology",
 }
+
+PRIMARY_CARE_KEYWORDS = {
+    "fever",
+    "headache",
+    "cold",
+    "flu",
+    "cough",
+    "body ache",
+    "fatigue",
+    "weakness",
+    "general checkup",
+    "checkup",
+    "routine",
+    "prescription refill",
+}
+
+HEADACHE_NEUROLOGY_QUALIFIERS = {
+    "severe headache",
+    "sudden headache",
+    "worst headache",
+    "migraine",
+    "seizure",
+    "numbness",
+    "stroke",
+    "vision loss",
+    "confusion",
+    "weakness on one side",
+}
+
+CONFIRMATION_TERMS = ("confirm", "yes", "book it", "that works", "looks good")
 
 
 def _doctor_payload(doc: dict) -> dict:
@@ -52,6 +86,12 @@ def _doctor_payload(doc: dict) -> dict:
 
 
 def _requested_specialization(user_message: str) -> str | None:
+    if any(keyword in user_message for keyword in PRIMARY_CARE_KEYWORDS):
+        if not any(
+            qualifier in user_message for qualifier in HEADACHE_NEUROLOGY_QUALIFIERS
+        ):
+            return "General Practitioner"
+
     for keyword, specialization in SPECIALTY_KEYWORDS.items():
         if keyword in user_message:
             return specialization
@@ -78,6 +118,16 @@ async def general_agent(state: AppointmentState) -> AppointmentState:
     intent = state.get("intent")
     appointments_context = state.get("appointments_context") or "No existing appointment records."
     profile_context = state.get("profile_context") or "No saved patient profile details."
+
+    if any(term in user_message for term in CONFIRMATION_TERMS):
+        state["response"] = (
+            "There is no appointment waiting for chat confirmation now. "
+            "If you already received the confirmation email, use the Appointments dashboard to finalize it."
+        )
+        state["confirmed"] = False
+        state["appointment_preview"] = None
+        state["next_question"] = None
+        return state
 
     if intent == "doctor_discovery" or any(
         term in user_message for term in ["doctor", "specialist", "specialty", "cardio", "derma"]

@@ -76,6 +76,7 @@ def _get_busy_ranges(
     window_start: datetime,
     window_end: datetime,
     exclude_appointment_id: str | None = None,
+    doctor_id: str | None = None,
 ) -> list[tuple[datetime, datetime]]:
     """Return appointment and manual-block busy ranges from MongoDB."""
     db = get_database()
@@ -86,6 +87,12 @@ def _get_busy_ranges(
         "slot_start_ts": {"$lt": window_end.astimezone(timezone.utc)},
         "slot_end_ts": {"$gt": window_start.astimezone(timezone.utc)},
     }
+    if doctor_id:
+        query["$or"] = [
+            {"doctor_id": doctor_id},
+            {"doctor_id": None},
+            {"doctor_id": {"$exists": False}},
+        ]
     if exclude_appointment_id:
         from services.mongo import oid
 
@@ -117,6 +124,7 @@ def is_slot_available(
     slot_start: str | datetime,
     slot_end: str | datetime,
     exclude_appointment_id: str | None = None,
+    doctor_id: str | None = None,
 ) -> bool:
     """Return whether a slot is currently free in the internal calendar."""
     start = _parse_slot(slot_start)
@@ -131,19 +139,23 @@ def is_slot_available(
     if start < day_start or end > day_end:
         return False
 
-    for busy_start, busy_end in _get_busy_ranges(start, end, exclude_appointment_id):
+    for busy_start, busy_end in _get_busy_ranges(
+        start, end, exclude_appointment_id, doctor_id
+    ):
         if _ranges_overlap(start, end, busy_start, busy_end):
             return False
 
     return True
 
 
-def _find_next_available_slot(within_hours: int) -> tuple[str | None, str | None]:
+def _find_next_available_slot(
+    within_hours: int, doctor_id: str | None = None
+) -> tuple[str | None, str | None]:
     """Return the next available internal calendar slot."""
     tz = _timezone()
     window_start = datetime.now(tz)
     window_end = window_start + timedelta(hours=within_hours)
-    busy_ranges = _get_busy_ranges(window_start, window_end)
+    busy_ranges = _get_busy_ranges(window_start, window_end, doctor_id=doctor_id)
 
     current = _round_up_to_slot(window_start)
     duration = _slot_duration()
@@ -175,9 +187,58 @@ def _find_next_available_slot(within_hours: int) -> tuple[str | None, str | None
     return None, None
 
 
-async def get_next_available_slot(within_hours: int) -> tuple[str | None, str | None]:
+def _find_next_available_slot_at_time(
+    within_hours: int,
+    preferred_hour: int,
+    preferred_minute: int = 0,
+    doctor_id: str | None = None,
+) -> tuple[str | None, str | None]:
+    """Return the next free slot matching a requested clock time."""
+    tz = _timezone()
+    window_start = datetime.now(tz)
+    window_end = window_start + timedelta(hours=within_hours)
+    duration = _slot_duration()
+
+    current_day = window_start.date()
+    while datetime.combine(current_day, time.min, tzinfo=tz) < window_end:
+        candidate = datetime.combine(
+            current_day, time(preferred_hour, preferred_minute), tzinfo=tz
+        )
+        slot_end = candidate + duration
+
+        if candidate >= window_start and slot_end <= window_end and is_slot_available(
+            candidate,
+            slot_end,
+            doctor_id=doctor_id,
+        ):
+            return candidate.isoformat(), slot_end.isoformat()
+
+        current_day += timedelta(days=1)
+
+    return None, None
+
+
+async def get_next_available_slot(
+    within_hours: int, doctor_id: str | None = None
+) -> tuple[str | None, str | None]:
     """Find the next free appointment slot from the internal calendar."""
-    return await asyncio.to_thread(_find_next_available_slot, within_hours)
+    return await asyncio.to_thread(_find_next_available_slot, within_hours, doctor_id)
+
+
+async def get_next_available_slot_at_time(
+    within_hours: int,
+    preferred_hour: int,
+    preferred_minute: int = 0,
+    doctor_id: str | None = None,
+) -> tuple[str | None, str | None]:
+    """Find the next free appointment slot at a requested clock time."""
+    return await asyncio.to_thread(
+        _find_next_available_slot_at_time,
+        within_hours,
+        preferred_hour,
+        preferred_minute,
+        doctor_id,
+    )
 
 
 def create_calendar_event(state: dict) -> str:

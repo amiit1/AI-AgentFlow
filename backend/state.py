@@ -35,6 +35,7 @@ class AppointmentState(TypedDict, total=False):
     next_question: Optional[str]
     appointment_preview: Optional[dict]
     selected_doctor_id: Optional[str]
+    selected_doctor: Optional[dict]
 
 
 def build_state(payload: dict) -> AppointmentState:
@@ -76,6 +77,7 @@ def build_state(payload: dict) -> AppointmentState:
         "next_question": payload.get("next_question"),
         "appointment_preview": payload.get("appointment_preview"),
         "selected_doctor_id": payload.get("selected_doctor_id"),
+        "selected_doctor": payload.get("selected_doctor"),
     }
 
     return state

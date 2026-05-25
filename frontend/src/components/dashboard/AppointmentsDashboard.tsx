@@ -3,14 +3,26 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { Appointment, confirmAppointment, getAppointments } from "@/lib/api-client";
+import { Appointment, getAppointments } from "@/lib/api-client";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { RefreshCw, Calendar, FileText, CheckCircle2, Mail } from "lucide-react";
-import { format } from "date-fns";
+
+function formatNepalDateTime(value?: string, long = false) {
+  if (!value) return "Not scheduled";
+  return `${new Intl.DateTimeFormat(undefined, {
+    weekday: long ? "long" : undefined,
+    year: "numeric",
+    month: long ? "long" : "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Kathmandu",
+  }).format(new Date(value))} NPT`;
+}
 
 export function AppointmentsDashboard() {
   const { user, token } = useAuth();
@@ -39,25 +51,6 @@ export function AppointmentsDashboard() {
   useEffect(() => {
     fetchAppointments();
   }, [fetchAppointments]);
-
-  const confirmViaEmail = async (appointmentId: string) => {
-    if (!token) return;
-    try {
-      await confirmAppointment(token, appointmentId);
-      toast({
-        title: "Appointment Confirmed",
-        description: "Your appointment has been finalized. You can now download your PDF summary.",
-      });
-      fetchAppointments();
-    } catch (error: any) {
-      console.error("Confirmation error:", error);
-      toast({
-        variant: "destructive",
-        title: "Confirmation Failed",
-        description: error.message || "Failed to confirm the appointment. Please try again.",
-      });
-    }
-  };
 
   const downloadPDF = (appt: Appointment) => {
     // In a real app, this would trigger a PDF generation service.
@@ -94,7 +87,7 @@ export function AppointmentsDashboard() {
               <p><span class="label">Patient Name:</span> ${escapeHtml(appt.patient_name)}</p>
               <p><span class="label">Patient Email:</span> ${escapeHtml(appt.patient_email)}</p>
               <p><span class="label">Doctor:</span> ${escapeHtml(appt.doctor_name || 'General Practitioner')}</p>
-              <p><span class="label">Date & Time:</span> ${appt.slot_start ? format(new Date(appt.slot_start), "PPPPp") : "Not scheduled"}</p>
+              <p><span class="label">Date & Time:</span> ${formatNepalDateTime(appt.slot_start, true)}</p>
               <p><span class="label">Symptoms:</span> ${escapeHtml(symptoms)}</p>
               <p><span class="label">Severity:</span> ${escapeHtml(appt.severity)}</p>
               <p><span class="label">Status:</span> ${escapeHtml(appt.status.toUpperCase())}</p>
@@ -130,7 +123,7 @@ export function AppointmentsDashboard() {
       case "confirmed":
         return <Badge className="bg-blue-600 text-white flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Confirmed</Badge>;
       case "pending":
-        return <Badge variant="outline" className="text-amber-600 border-amber-200 bg-amber-50 flex items-center gap-1"><Mail className="w-3 h-3" /> Awaiting Email</Badge>;
+        return <Badge variant="outline" className="text-amber-600 border-amber-200 bg-amber-50 flex items-center gap-1"><Mail className="w-3 h-3" /> Pending</Badge>;
       case "calendar_conflict":
         return <Badge variant="destructive">Slot Conflict</Badge>;
       case "cancelled":
@@ -148,7 +141,7 @@ export function AppointmentsDashboard() {
             <Calendar className="w-5 h-5 text-primary" />
             My Appointments
           </CardTitle>
-          <CardDescription>Verify your email to finalize bookings and download PDFs.</CardDescription>
+          <CardDescription>View confirmed bookings and download appointment PDFs.</CardDescription>
         </div>
         <Button 
           variant="outline" 
@@ -193,7 +186,7 @@ export function AppointmentsDashboard() {
                 {appointments.map((appt) => (
                   <TableRow key={appt.id} className="hover:bg-muted/20">
                     <TableCell className="font-medium">
-                      {appt.slot_start ? format(new Date(appt.slot_start), "PPp") : "Not scheduled"}
+                      {formatNepalDateTime(appt.slot_start)}
                     </TableCell>
                     <TableCell>
                       <div className="font-medium">{appt.doctor_name || "Doctor"}</div>
@@ -202,16 +195,6 @@ export function AppointmentsDashboard() {
                     <TableCell>{getStatusBadge(appt.status)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
-                        {appt.status === "pending" && (
-                          <Button 
-                            variant="default" 
-                            size="sm" 
-                            className="bg-amber-600 hover:bg-amber-700"
-                            onClick={() => confirmViaEmail(appt.id)}
-                          >
-                            Confirm Appointment
-                          </Button>
-                        )}
                         {appt.status === "confirmed" && (
                           <Button 
                             variant="outline" 
