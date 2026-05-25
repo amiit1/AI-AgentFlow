@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
 from config.settings import get_settings, validate_settings
-from graph import run_graph
+from graph import get_graph_topology, run_graph
 from services.auth import (
     authenticate_user,
     create_access_token,
@@ -81,6 +81,29 @@ class ChatSessionsResponse(BaseModel):
     sessions: list[ChatSessionSummary]
 
 
+class GraphNodeInfo(BaseModel):
+    """LangGraph node metadata for frontend visualization."""
+
+    id: str
+    label: str
+    description: str = ""
+
+
+class GraphEdgeInfo(BaseModel):
+    """LangGraph edge metadata for frontend visualization."""
+
+    from_: str = Field(..., alias="from")
+    to: str
+    condition: str = ""
+
+
+class GraphTopologyResponse(BaseModel):
+    """Serializable LangGraph topology."""
+
+    nodes: list[GraphNodeInfo]
+    edges: list[GraphEdgeInfo]
+
+
 class ChatResponse(BaseModel):
     """Standard response for booking endpoints."""
 
@@ -101,6 +124,10 @@ class ChatResponse(BaseModel):
     next_question: Optional[str] = None
     appointment_preview: Optional[dict] = None
     selected_doctor_id: Optional[str] = None
+    graph_trace: list[str] = Field(default_factory=list)
+    graph_topology: GraphTopologyResponse = Field(
+        default_factory=lambda: GraphTopologyResponse.model_validate(get_graph_topology())
+    )
 
 
 class DoctorInfo(BaseModel):
@@ -246,6 +273,8 @@ def _chat_response(result: dict) -> ChatResponse:
         next_question=result.get("next_question"),
         appointment_preview=result.get("appointment_preview"),
         selected_doctor_id=selected_doctor_id,
+        graph_trace=result.get("graph_trace") or [],
+        graph_topology=result.get("graph_topology") or get_graph_topology(),
     )
 
 

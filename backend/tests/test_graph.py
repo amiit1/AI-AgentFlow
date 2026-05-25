@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from graph import run_graph
+from graph import _infer_graph_trace, run_graph
 
 
 class DummySettings:
@@ -20,6 +20,11 @@ class DummyResponse:
     def __init__(self, content: str):
         """Initialize the dummy response with the provided content."""
         self.content = content
+
+
+def test_graph_trace_for_general_intent():
+    """General questions should route from intake to the general agent."""
+    assert _infer_graph_trace({"intent": "general"}) == ["intake", "general", "end"]
 
 
 @pytest.mark.asyncio
@@ -81,6 +86,15 @@ async def test_full_graph_low_severity(
     assert result["severity"] == "low"
     assert result["confirmed"] is True
     assert "2026-05-10T10:00:00+05:30" in result["response"]
+    assert result["graph_trace"] == [
+        "intake",
+        "triage",
+        "memory",
+        "scheduling",
+        "decision",
+        "end",
+    ]
+    assert result["graph_topology"]["nodes"]
 
 
 @pytest.mark.asyncio
@@ -123,3 +137,10 @@ async def test_full_graph_urgent(
     assert result["severity"] == "urgent"
     assert result["confirmed"] is False
     assert "emergency" in result["response"].lower()
+    assert result["graph_trace"] == [
+        "intake",
+        "triage",
+        "memory",
+        "decision",
+        "end",
+    ]

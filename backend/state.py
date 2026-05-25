@@ -36,6 +36,9 @@ class AppointmentState(TypedDict, total=False):
     appointment_preview: Optional[dict]
     selected_doctor_id: Optional[str]
     selected_doctor: Optional[dict]
+    graph_trace: List[str]
+    graph_topology: Optional[dict]
+    skip_decision: Optional[bool]
 
 
 def build_state(payload: dict) -> AppointmentState:
@@ -78,6 +81,9 @@ def build_state(payload: dict) -> AppointmentState:
         "appointment_preview": payload.get("appointment_preview"),
         "selected_doctor_id": payload.get("selected_doctor_id"),
         "selected_doctor": payload.get("selected_doctor"),
+        "graph_trace": payload.get("graph_trace") or [],
+        "graph_topology": payload.get("graph_topology"),
+        "skip_decision": payload.get("skip_decision"),
     }
 
     return state

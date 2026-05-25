@@ -5,6 +5,7 @@ import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from agents.phrases import contains_phrase
 from services import calendar, notify, sheets
 from state import AppointmentState
 
@@ -65,13 +66,11 @@ def _latest_message(state: AppointmentState) -> str:
 
 
 def _is_confirmation_message(state: AppointmentState) -> bool:
-    latest = _latest_message(state)
-    return any(phrase in latest for phrase in CONFIRMATION_PHRASES)
+    return contains_phrase(_latest_message(state), CONFIRMATION_PHRASES)
 
 
 def _is_rejection_message(state: AppointmentState) -> bool:
-    latest = _latest_message(state)
-    return any(phrase in latest for phrase in REJECTION_PHRASES)
+    return contains_phrase(_latest_message(state), REJECTION_PHRASES)
 
 
 def _format_slot(slot_start: str | None) -> str:

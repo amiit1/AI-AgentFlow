@@ -8,6 +8,7 @@ from config.settings import get_settings
 from services.calendar import get_next_available_slot, get_next_available_slot_at_time
 from services.mongo import get_database, serialize_doc
 from state import AppointmentState
+from agents.phrases import contains_phrase
 
 LOGGER = logging.getLogger(__name__)
 
@@ -92,6 +93,15 @@ CONFIRMATION_PHRASES = {
     "please book",
 }
 
+CHANGE_PHRASES = {
+    "change",
+    "different",
+    "another time",
+    "another doctor",
+    "reschedule",
+    "pick another",
+}
+
 
 def _doctor_payload(doc: dict) -> dict:
     data = serialize_doc(doc) or {}
@@ -126,8 +136,11 @@ def _latest_message(state: AppointmentState) -> str:
 
 
 def _is_confirmation_message(state: AppointmentState) -> bool:
-    latest = _latest_message(state)
-    return any(phrase in latest for phrase in CONFIRMATION_PHRASES)
+    return contains_phrase(_latest_message(state), CONFIRMATION_PHRASES)
+
+
+def _is_change_request(state: AppointmentState) -> bool:
+    return contains_phrase(_latest_message(state), CHANGE_PHRASES)
 
 
 def _preferred_time(state: AppointmentState) -> tuple[int, int] | None:
@@ -162,7 +175,7 @@ def _restore_preview(state: AppointmentState) -> None:
     state["available_slot"] = preview.get("slot_start") or state.get("available_slot")
     state["slot_end"] = preview.get("slot_end") or state.get("slot_end")
     state["severity"] = preview.get("severity") or state.get("severity")
-    state["symptoms"] = preview.get("symptoms") or state.get("symptoms") or []
+    state["symptoms"] = state.get("symptoms") or preview.get("symptoms") or []
 
 
 def _infer_specialization(state: AppointmentState) -> str | None:
@@ -171,14 +184,12 @@ def _infer_specialization(state: AppointmentState) -> str | None:
         return requested_spec
 
     conversation = _conversation_text(state)
-    if any(keyword in conversation for keyword in PRIMARY_CARE_KEYWORDS):
-        if not any(
-            qualifier in conversation for qualifier in HEADACHE_NEUROLOGY_QUALIFIERS
-        ):
+    if contains_phrase(conversation, PRIMARY_CARE_KEYWORDS):
+        if not contains_phrase(conversation, HEADACHE_NEUROLOGY_QUALIFIERS):
             return "General Practitioner"
 
     for keyword, specialization in SPECIALTY_KEYWORDS.items():
-        if keyword in conversation:
+        if contains_phrase(conversation, {keyword}):
             return specialization
     return None
 
@@ -204,6 +215,43 @@ def _find_doctor_by_id(db, doctor_id: str | None) -> dict | None:
     return _doctor_payload(doc) if doc else None
 
 
+def _normalize_doctor_name(value: str) -> str:
+    """Normalize doctor names and user text for loose name matching."""
+    normalized = re.sub(r"[^a-z0-9]+", " ", value.lower())
+    normalized = re.sub(r"\b(dr|doctor)\b", " ", normalized)
+    return re.sub(r"\s+", " ", normalized).strip()
+
+
+def _find_doctor_by_name(db, state: AppointmentState) -> dict | None:
+    """Find a requested doctor mentioned by name in the latest user message."""
+    latest = _normalize_doctor_name(_latest_message(state))
+    if not latest:
+        return None
+
+    try:
+        doctors = [_doctor_payload(doc) for doc in db.doctors.find({"is_available": True})]
+    except Exception:
+        return None
+
+    exact_matches: list[dict] = []
+    token_matches: list[dict] = []
+    for doctor in doctors:
+        name = _normalize_doctor_name(str(doctor.get("full_name") or ""))
+        if not name:
+            continue
+        tokens = [token for token in name.split() if len(token) >= 3]
+        if name in latest:
+            exact_matches.append(doctor)
+        elif tokens and any(contains_phrase(latest, {token}) for token in tokens):
+            token_matches.append(doctor)
+
+    if exact_matches:
+        return exact_matches[0]
+    if len(token_matches) == 1:
+        return token_matches[0]
+    return None
+
+
 async def _resolve_doctor(state: AppointmentState) -> tuple[Optional[str], Optional[str]]:
     """Resolve a doctor name and ID based on requests."""
     requested_doc_id = state.get("requested_doctor_id")
@@ -225,6 +273,10 @@ async def _resolve_doctor(state: AppointmentState) -> tuple[Optional[str], Optio
                 doc = None
             if doc:
                 return doc.get("full_name"), str(doc["_id"])
+
+        requested_doctor = _find_doctor_by_name(db, state)
+        if requested_doctor:
+            return requested_doctor.get("full_name"), requested_doctor.get("id")
 
         if requested_spec:
             doc = db.doctors.find_one(
@@ -262,6 +314,15 @@ async def _resolve_doctor_choice(state: AppointmentState) -> bool:
             state["requested_specialization"] = doctor.get("specialization")
             state["selected_doctor"] = doctor
             return True
+
+    requested_doctor = _find_doctor_by_name(db, state)
+    if requested_doctor:
+        state["doctor_name"] = requested_doctor.get("full_name")
+        state["requested_doctor_id"] = requested_doctor.get("id")
+        state["selected_doctor_id"] = requested_doctor.get("id")
+        state["requested_specialization"] = requested_doctor.get("specialization")
+        state["selected_doctor"] = requested_doctor
+        return True
 
     doctors = _available_doctors(db, requested_spec)
     if len(doctors) > 1 and requested_spec:
@@ -319,7 +380,9 @@ async def scheduling_agent(state: AppointmentState) -> AppointmentState:
             )
             return state
 
-        if state.get("appointment_preview") and _is_confirmation_message(state):
+        if state.get("appointment_preview") and (
+            _is_confirmation_message(state) or not _is_change_request(state)
+        ):
             _restore_preview(state)
             return state
 

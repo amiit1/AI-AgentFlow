@@ -69,6 +69,11 @@ SYMPTOM_HINTS = (
     "abdominal pain",
     "tooth pain",
     "ear pain",
+    "eye",
+    "eye issue",
+    "dry eyes",
+    "vision",
+    "vision changes",
     "sinus",
     "weakness",
 )

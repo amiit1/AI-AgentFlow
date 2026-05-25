@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
-import { sendChatMessage, getChatHistory, getChatSessions, ChatSessionSummary, Doctor } from "@/lib/api-client";
+import { sendChatMessage, getChatHistory, getChatSessions, ChatSessionSummary, Doctor, GraphTopology } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -14,6 +14,7 @@ import { Send, Bot, User as UserIcon, Loader2, CalendarPlus, Star, CalendarCheck
 import { useToast } from "@/hooks/use-toast";
 import ReactMarkdown from "react-markdown";
 import { motion, AnimatePresence } from "framer-motion";
+import { LangGraphPanel } from "@/components/chat/LangGraphPanel";
 
 interface Message {
   role: "user" | "assistant";
@@ -21,6 +22,7 @@ interface Message {
   doctors?: Doctor[];
   nextQuestion?: string;
   appointmentPreview?: Record<string, unknown>;
+  missingFields?: string[];
 }
 
 const greeting: Message = {
@@ -72,6 +74,8 @@ export function AiChat() {
   });
   const [sessions, setSessions] = useState<ChatSessionSummary[]>([]);
   const [selectedDoctorId, setSelectedDoctorId] = useState<string | undefined>();
+  const [graphTrace, setGraphTrace] = useState<string[]>([]);
+  const [graphTopology, setGraphTopology] = useState<GraphTopology | undefined>();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const loadSessions = useCallback(async () => {
@@ -92,9 +96,11 @@ export function AiChat() {
         const filtered = history.filter((message) => message.content?.trim());
         setMessages(filtered.length > 0 ? filtered : [greeting]);
         setSelectedDoctorId(undefined);
+        setGraphTrace([]);
       } catch (error) {
         console.error("Failed to load chat history:", error);
         setMessages([greeting]);
+        setGraphTrace([]);
       }
     }
     loadHistory();
@@ -134,6 +140,8 @@ export function AiChat() {
       } else {
         setSelectedDoctorId(response.selected_doctor_id);
       }
+      setGraphTrace(response.graph_trace || []);
+      setGraphTopology(response.graph_topology);
       setMessages((prev) => [
         ...prev,
         {
@@ -142,6 +150,7 @@ export function AiChat() {
           doctors: response.doctors,
           nextQuestion: response.next_question,
           appointmentPreview: response.appointment_preview,
+          missingFields: response.missing_fields || [],
         },
       ]);
       loadSessions();
@@ -178,13 +187,15 @@ export function AiChat() {
     setMessages([greeting]);
     setInput("");
     setSelectedDoctorId(undefined);
+    setGraphTrace([]);
   };
 
   const activeSessionLabel =
     sessions.find((session) => session.session_id === sessionId)?.title || "New chat";
 
   return (
-    <Card className="flex flex-col h-[min(780px,calc(100vh-5rem))] min-h-[620px] overflow-hidden shadow-xl border-border/70 bg-card/95 backdrop-blur">
+    <div className="grid h-full gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+    <Card className="flex flex-col h-[min(780px,calc(100vh-5rem))] min-h-[620px] min-w-0 overflow-hidden shadow-xl border-border/70 bg-card/95 backdrop-blur">
       <CardHeader className="border-b bg-card/90 px-5 py-4">
         <div className="flex items-center justify-between gap-4">
           <CardTitle className="flex items-center gap-3 text-base font-semibold">
@@ -254,6 +265,7 @@ export function AiChat() {
                           const experience = typeof preview.doctor_experience_years === "number" ? preview.doctor_experience_years : undefined;
                           const rating = typeof preview.doctor_rating === "number" ? preview.doctor_rating : undefined;
                           const languages = Array.isArray(preview.doctor_languages) ? preview.doctor_languages.filter(Boolean).slice(0, 3).join(", ") : "";
+                          const canConfirm = !msg.missingFields?.length;
                           return (
                             <div className="mt-4 rounded-lg border bg-background p-3 shadow-sm">
                               <div className="flex items-start justify-between gap-3">
@@ -287,16 +299,18 @@ export function AiChat() {
                                 </div>
                               </div>
                               <div className="mt-3 flex flex-wrap gap-2">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  className="gap-2"
-                                  onClick={() => handleSend("Yes, confirm this day and time.")}
-                                  disabled={isLoading}
-                                >
-                                  <CalendarCheck className="h-3.5 w-3.5" />
-                                  Confirm day and time
-                                </Button>
+                                {canConfirm && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    className="gap-2"
+                                    onClick={() => handleSend("Yes, confirm this day and time.")}
+                                    disabled={isLoading}
+                                  >
+                                    <CalendarCheck className="h-3.5 w-3.5" />
+                                    Confirm day and time
+                                  </Button>
+                                )}
                                 <Button
                                   type="button"
                                   size="sm"
@@ -428,5 +442,7 @@ export function AiChat() {
         </div>
       </CardFooter>
     </Card>
+    <LangGraphPanel trace={graphTrace} topology={graphTopology} isRunning={isLoading} />
+    </div>
   );
 }

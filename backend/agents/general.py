@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from agents.phrases import contains_phrase
 from services.mongo import get_database, serialize_doc
 from state import AppointmentState
 
@@ -86,14 +87,12 @@ def _doctor_payload(doc: dict) -> dict:
 
 
 def _requested_specialization(user_message: str) -> str | None:
-    if any(keyword in user_message for keyword in PRIMARY_CARE_KEYWORDS):
-        if not any(
-            qualifier in user_message for qualifier in HEADACHE_NEUROLOGY_QUALIFIERS
-        ):
+    if contains_phrase(user_message, PRIMARY_CARE_KEYWORDS):
+        if not contains_phrase(user_message, HEADACHE_NEUROLOGY_QUALIFIERS):
             return "General Practitioner"
 
     for keyword, specialization in SPECIALTY_KEYWORDS.items():
-        if keyword in user_message:
+        if contains_phrase(user_message, {keyword}):
             return specialization
     return None
 
@@ -119,7 +118,7 @@ async def general_agent(state: AppointmentState) -> AppointmentState:
     appointments_context = state.get("appointments_context") or "No existing appointment records."
     profile_context = state.get("profile_context") or "No saved patient profile details."
 
-    if any(term in user_message for term in CONFIRMATION_TERMS):
+    if contains_phrase(user_message, CONFIRMATION_TERMS):
         state["response"] = (
             "There is no appointment waiting for chat confirmation now. "
             "If you already received the confirmation email, use the Appointments dashboard to finalize it."

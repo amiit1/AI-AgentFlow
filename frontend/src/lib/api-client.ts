@@ -18,6 +18,23 @@ export interface ChatRequest {
   requested_doctor_id?: string;
 }
 
+export interface GraphNodeInfo {
+  id: string;
+  label: string;
+  description?: string;
+}
+
+export interface GraphEdgeInfo {
+  from: string;
+  to: string;
+  condition?: string;
+}
+
+export interface GraphTopology {
+  nodes: GraphNodeInfo[];
+  edges: GraphEdgeInfo[];
+}
+
 export interface ChatResponse {
   response: string;
   confirmed: boolean;
@@ -29,6 +46,8 @@ export interface ChatResponse {
   next_question?: string;
   appointment_preview?: Record<string, unknown>;
   selected_doctor_id?: string;
+  graph_trace?: string[];
+  graph_topology?: GraphTopology;
 }
 
 export interface ChatHistoryResponse {
